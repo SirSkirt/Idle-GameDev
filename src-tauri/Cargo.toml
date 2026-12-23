@@ -1,0 +1,17 @@
+[package]
+name = "idle-gamedev"
+version = "0.1.0"
+edition = "2021"
+description = "Idle GameDev app shell"
+
+[lib]
+name = "idle_gamedev_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+idle-gamedev-core = { path = "../crates/core" }
+tauri = { version = "2", features = [] }
+serde_json = "1"

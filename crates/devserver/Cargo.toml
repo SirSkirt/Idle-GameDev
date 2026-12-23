@@ -1,0 +1,9 @@
+[package]
+name = "idle-gamedev-devserver"
+version = "0.1.0"
+edition = "2021"
+description = "Plays the game in a browser, no Tauri or Android tools needed. Development only."
+
+[dependencies]
+idle-gamedev-core = { path = "../core" }
+serde_json = "1"

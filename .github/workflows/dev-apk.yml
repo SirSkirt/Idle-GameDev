@@ -1,0 +1,94 @@
+# Tests the game, builds a debug APK and publishes it to the rolling "dev" pre-release:
+#   https://github.com/SirSkirt/Idle-GameDev/releases/tag/dev
+name: Dev APK
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo test --locked
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 17 }
+      - run: rustup target add aarch64-linux-android
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: npm ci
+
+      # The Gradle project is generated here instead of being committed.
+      - name: Create the Android project
+        run: |
+          echo "NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
+          export NDK_HOME="$ANDROID_NDK_HOME"
+          npx tauri android init --ci
+          npx tauri icon src-tauri/icons/icon.png
+
+      # Always sign with the same key, or Android refuses to update an installed build.
+      - name: Install the dev signing key
+        run: mkdir -p ~/.android && cp android/dev.keystore ~/.android/debug.keystore
+
+      - name: Build
+        env:
+          CARGO_PROFILE_DEV_DEBUG: 'false'
+          CARGO_PROFILE_DEV_STRIP: 'true'
+          CARGO_PROFILE_DEV_OPT_LEVEL: '1'
+        run: |
+          npx tauri android build --debug --apk --target aarch64 \
+            --config '{"bundle":{"android":{"versionCode":${{ github.run_number }}}}}'
+          cp "$(find src-tauri/gen/android -name '*-debug.apk' | head -1)" idle-gamedev-dev.apk
+          ls -lh idle-gamedev-dev.apk
+
+      - name: Check the signature
+        run: |
+          signer="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          "$signer" verify --print-certs idle-gamedev-dev.apk | tee certs.txt
+          grep -q 6edb2390f407772047a07af3fc257100efd847adac5779e3640d6dd2e7b9d112 certs.txt
+
+      - uses: actions/upload-artifact@v7
+        with: { name: apk, path: idle-gamedev-dev.apk, if-no-files-found: error }
+
+  release:
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: dev-release
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: apk }
+      - name: Publish to the rolling dev release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          title="Dev build ${{ github.run_number }}"
+          notes="Built from \`$BRANCH\` at ${{ github.sha }}. Installs over the previous dev build and keeps your save. Needs a 64-bit ARM phone with Android 7 or newer."
+          if gh release view dev >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/dev" -f sha="$GITHUB_SHA" -F force=true --silent
+            gh release upload dev idle-gamedev-dev.apk --clobber
+            gh release edit dev --title "$title" --notes "$notes" --prerelease
+          else
+            gh release create dev idle-gamedev-dev.apk --title "$title" --notes "$notes" --prerelease --target "$GITHUB_SHA"
+          fi

@@ -1,0 +1,9 @@
+[package]
+name = "idle-gamedev-core"
+version = "0.1.0"
+edition = "2021"
+description = "All rules, time and saving for Idle GameDev. Knows nothing about Tauri or screens."
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

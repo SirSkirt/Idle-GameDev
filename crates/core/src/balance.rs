@@ -1,0 +1,76 @@
+//! Tuning numbers that aren't tied to one specific item (those are in `content.rs`).
+//! Times are in-game minutes unless the name says otherwise.
+
+pub const START_TIME: f64 = 7.0 * 60.0;
+pub const START_MONEY: i64 = 5;
+pub const START_ENERGY: f64 = 80.0;
+pub const START_HUNGER: f64 = 30.0;
+
+/// Game minutes per real second, awake. Everything else is relative to this.
+pub const AWAKE_RATE: f64 = 1.0;
+pub const SLEEP_RATE: f64 = 8.0;
+/// Speed multipliers offered in settings. The faster ones are for testing.
+pub const SPEEDS: [u32; 3] = [1, 5, 30];
+/// A gap this long (real seconds) between ticks means the player was away.
+pub const AWAY_SECONDS: f64 = 10.0;
+
+pub const WAKE_AT: f64 = 7.0 * 60.0;
+pub const MIN_SLEEP: f64 = 6.0 * 60.0;
+pub const WAKE_ENERGY: f64 = 100.0;
+/// If you go to bed Hungry or worse.
+pub const WAKE_ENERGY_HUNGRY: f64 = 75.0;
+
+pub const HUNGER_PER_HOUR_AWAKE: f64 = 4.0;
+pub const HUNGER_PER_HOUR_ASLEEP: f64 = 1.5;
+/// (hunger at or above, name, energy cost multiplier). First match wins.
+pub const HUNGER_LEVELS: [(f64, &str, f64); 4] =
+    [(85.0, "Starving", 1.5), (60.0, "Hungry", 1.2), (30.0, "Peckish", 1.0), (0.0, "Full", 1.0)];
+
+pub const REST_MINUTES: f64 = 60.0;
+pub const REST_ENERGY: f64 = 12.0;
+/// Resting can't take you past this. Sleep can.
+pub const REST_ENERGY_CAP: f64 = 60.0;
+
+pub const CRASH_LIMIT: f64 = 100.0;
+pub const CRASH_DECAY_PER_HOUR_AWAKE: f64 = 3.0;
+pub const CRASH_DECAY_PER_HOUR_ASLEEP: f64 = 5.0;
+pub const CRASH_WAKE_ENERGY: f64 = 15.0;
+pub const CRASH_EXTRA_HUNGER: f64 = 25.0;
+pub const CRASH_RISK_AFTER: f64 = 40.0;
+
+pub const CHORES_PER_DAY: usize = 4;
+pub const CHORES_REWARD: i64 = 20;
+
+pub const CALL_CHANCE: f64 = 0.7;
+pub const FIRST_CALL_AFTER: f64 = 35.0;
+/// Calls come this long after waking up.
+pub const CALL_WINDOW: (f64, f64) = (30.0, 200.0);
+pub const RING_MINUTES: f64 = 25.0;
+/// Voicemail offers last until 8 PM the same day.
+pub const OFFER_EXPIRES_AT: f64 = 20.0 * 60.0;
+/// "Later" means before 6 PM tomorrow.
+pub const LATER_DEADLINE_AT: f64 = 18.0 * 60.0;
+pub const GOODWILL_MAX: u32 = 3;
+pub const GOODWILL_FOR_LATER: u32 = 2;
+
+pub const DEV_ENERGY_PER_HOUR: f64 = 8.0;
+pub const DEV_SESSIONS: [u32; 3] = [60, 120, 240];
+pub const DEV_MINUTES_PER_LEVEL: f64 = 600.0;
+pub const DEV_MAX_LEVEL: u32 = 6;
+/// The best an area can get at developer level 1.
+pub const DEV_BASE_CEILING: f64 = 80.0;
+pub const DEV_CEILING_PER_LEVEL: f64 = 4.0;
+pub const DEV_SPEED_PER_LEVEL: f64 = 0.06;
+pub const FOCUS_SPEED_BONUS: f64 = 1.25;
+/// Share of bugs cleared per hour of testing (exponential).
+pub const TESTING_RATE: f64 = 0.5;
+pub const MIN_TO_RELEASE: f64 = 15.0;
+/// Head start a premise gives its area.
+pub const PREMISE_BONUS: f64 = 8.0;
+
+pub const BASE_AUDIENCE: f64 = 30.0;
+pub const AUDIENCE_PER_POPULARITY: f64 = 4.0;
+/// Sales land within this share of the forecast.
+pub const LUCK: f64 = 0.08;
+pub const BUG_PENALTY: f64 = 2.5;
+pub const MAX_BUG_PENALTY: f64 = 35.0;
