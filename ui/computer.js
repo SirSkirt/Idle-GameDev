@@ -32,7 +32,11 @@ const Design = ({ v, game }) => {
 const Project = ({ v, game }) => {
   const p = v.computer.project, [task, setTask] = useState('story'), [length, setLength] = useState(0), [releasing, setReleasing] = useState(false);
   const session = p.sessions[length], chosen = p.tasks.find((t) => t.id === task);
-  const outcome = (t) => { const { gain, bugs } = t.sessions[length]; return t.quality == null ? (bugs ? `${signed(bugs)} bugs` : 'No bugs to fix') : `+${gain < 1 ? gain.toFixed(1) : Math.round(gain)}${bugs ? `, ${signed(bugs)} bug${Math.abs(bugs) > 1 ? 's' : ''}` : ''}`; };
+  const outcome = (t) => {
+    const { gain, bugs } = t.sessions[length], change = `${signed(bugs)} bug${Math.abs(bugs) === 1 ? '' : 's'}`;
+    if (t.quality == null) return bugs ? change : p.bugs ? 'too short to clear a whole bug' : 'no bugs to fix';
+    return `+${gain < 1 ? gain.toFixed(1) : Math.round(gain)}${bugs ? `, ${change}` : ''}`;
+  };
   return html`<h3 class="title">${p.name}</h3>
     <p>${p.summary}. “${p.premise}.”<br />Private project, ${p.hours < 1 ? 'just started' : `${Math.round(p.hours)}h of work so far`}. Nobody’s waiting, so take your time.</p>
     <fieldset><legend>What will you work on?</legend><div class="choice">${p.tasks.map((t) => html`<button key=${t.id} aria-pressed=${t.id === task} onClick=${() => setTask(t.id)}>
