@@ -169,6 +169,11 @@ impl Area {
     pub fn bugs_per_hour(self) -> f64 {
         match self { Self::Story => 0.7, Self::Gameplay => 2.0, Self::Polish => 0.3 }
     }
+    /// Share of existing bugs cleaned up per hour while working on this (exponential).
+    /// Dedicated testing is faster: see `TESTING_RATE`.
+    pub fn bug_fix_rate(self) -> f64 {
+        match self { Self::Polish => 0.2, Self::Story | Self::Gameplay => 0.0 }
+    }
 }
 
 ids!(Task: Story, Gameplay, Polish, Testing);

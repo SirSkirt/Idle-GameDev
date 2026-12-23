@@ -276,6 +276,29 @@ fn development_needs_software_and_has_diminishing_returns() {
 }
 
 #[test]
+fn polishing_fixes_more_bugs_than_it_adds() {
+    for minutes in [0.0, 3000.0] {
+        let mut s = with_project(ScopeId::Ambitious);
+        s.dev_minutes = minutes;
+        s.projects[0].bugs = 44.0;
+        s.projects[0].quality.polish = 97.0; // still worth it when polish itself is maxed out
+        let p = projects::current(&s).unwrap();
+        let polish = projects::forecast_work(&s, p, Task::Polish, 60).1;
+        let testing = projects::forecast_work(&s, p, Task::Testing, 60).1;
+        assert!(polish <= -5 && testing < polish, "polish {polish}, testing {testing}");
+        for _ in 0..60 {
+            let before = s.projects[0].bugs;
+            work(&mut s, Task::Polish, 1.0);
+            assert!(s.projects[0].bugs < before);
+        }
+        // A spotless game can pick up a stray bug, but never a pile of them.
+        s.projects[0].bugs = 0.0;
+        work(&mut s, Task::Polish, 500.0);
+        assert!(s.projects[0].bugs <= 1.5);
+    }
+}
+
+#[test]
 fn a_dev_session_does_what_the_forecast_said() {
     let mut s = with_project(ScopeId::Tiny);
     let (gain, bugs) = projects::forecast_work(&s, projects::current(&s).unwrap(), Task::Gameplay, 120);

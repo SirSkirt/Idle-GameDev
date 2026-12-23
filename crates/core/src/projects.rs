@@ -58,7 +58,14 @@ pub fn apply_work(p: &mut Project, task: Task, hours: f64, w: Worker) {
     let speed = w.speed * if p.focus.def().boosts == area { FOCUS_SPEED_BONUS } else { 1.0 };
     let q = p.quality.get_mut(area);
     *q += (w.ceiling - *q).max(0.0) * (1.0 - (-hours * speed / p.scope.def().hours).exp());
-    p.bugs += area.bugs_per_hour() * hours;
+    let fix = area.bug_fix_rate() * w.speed;
+    if fix > 0.0 {
+        // Fixing and adding at once settles where the two balance out (about 1 bug for polish).
+        let balance = area.bugs_per_hour() / fix;
+        p.bugs = balance + (p.bugs - balance) * (-fix * hours).exp();
+    } else {
+        p.bugs += area.bugs_per_hour() * hours;
+    }
 }
 
 /// (quality gained, change in visible bugs) a session would bring.

@@ -40,8 +40,8 @@ const Project = ({ v, game }) => {
   return html`<h3 class="title">${p.name}</h3>
     <p>${p.summary}. “${p.premise}.”<br />Private project, ${p.hours < 1 ? 'just started' : `${Math.round(p.hours)}h of work so far`}. Nobody’s waiting, so take your time.</p>
     <fieldset><legend>What will you work on?</legend><div class="choice">${p.tasks.map((t) => html`<button key=${t.id} aria-pressed=${t.id === task} onClick=${() => setTask(t.id)}>
-      ${t.quality == null ? html`<div class="bar"><span>${t.name}</span><b>${p.bugs} known bug${p.bugs === 1 ? '' : 's'}</b></div><span>Finds and fixes bugs. This session: ${outcome(t)}</span>`
-        : html`<${Bar} label=${t.name} value=${t.quality} text=${Math.round(t.quality)} /><span>${t.status}${t.boosted ? ', your focus' : ''}. This session: ${outcome(t)}</span>`}
+      ${t.quality == null ? html`<div class="bar"><span>${t.name}</span><b>${p.bugs} known bug${p.bugs === 1 ? '' : 's'}</b></div><span>The fastest way to fix bugs. This session: ${outcome(t)}</span>`
+        : html`<${Bar} label=${t.name} value=${t.quality} text=${Math.round(t.quality)} /><span>${t.status}${t.boosted ? ', your focus' : ''}.${t.fixesBugs ? ' Cleans up some bugs along the way.' : ''} This session: ${outcome(t)}</span>`}
     </button>`)}</div></fieldset>
     <fieldset><legend>For how long?</legend><div class="choice c3">${p.sessions.map((s, i) => html`<button key=${i} aria-pressed=${i === length} onClick=${() => setLength(i)}><b>${s.time}</b><span>−${s.cost} energy</span></button>`)}</div></fieldset>
     <${Btn} disabled=${session.whyNot} onClick=${() => game.start('startDev', { task, minutes: session.minutes })}>Work on ${chosen.name.toLowerCase()} for ${session.time}<//>

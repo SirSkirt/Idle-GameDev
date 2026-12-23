@@ -155,6 +155,7 @@ fn project(s: &State, p: &Project) -> Value {
             "id": t, "name": t.name(),
             "quality": t.area().map(|a| p.quality.get(a)),
             "status": t.area().map(|a| projects::area_status(s, p, a)),
+            "fixesBugs": t.area().is_some_and(|a| a.bug_fix_rate() > 0.0),
             "boosted": t.area() == Some(p.focus.def().boosts),
             "sessions": DEV_SESSIONS.iter().map(|&m| {
                 let (gain, bugs) = projects::forecast_work(s, p, t, m);
