@@ -42,6 +42,7 @@ pub fn step(s: &mut State, minutes: f64) {
         }
         Kind::Dev { project, task, worker } => {
             s.dev_minutes += minutes;
+            projects::gain_xp(s, hours * XP_PER_HOUR);
             if let Some(p) = s.projects.iter_mut().find(|p| p.id == project) {
                 projects::apply_work(p, task, hours, worker);
             }
@@ -142,7 +143,8 @@ pub fn rest_gain(s: &State) -> f64 {
     REST_ENERGY.min((REST_ENERGY_CAP - s.energy).max(0.0))
 }
 pub fn dev_cost(s: &State, minutes: u32) -> i64 {
-    s.energy_cost(DEV_ENERGY_PER_HOUR * f64::from(minutes) / 60.0)
+    let setup: f64 = s.upgrades.iter().map(|u| u.def().energy).product();
+    s.energy_cost(DEV_ENERGY_PER_HOUR * setup * f64::from(minutes) / 60.0)
 }
 
 pub struct SleepForecast {

@@ -44,7 +44,7 @@ The UI sends an action such as `{ "type": "startChore", "chore": "dishes" }` and
 
 **Adding a chore, food, job or genre:** add it in `content.rs`. It shows up in the menus by itself. A new `Pose` also needs art in `ui/scene.js`.
 
-**Changing the save format:** bump `SAVE_VERSION` and upgrade old saves in `session::parse`.
+**Changing the save format:** bump `SAVE_VERSION` and upgrade old saves in `session::parse`. Add a save from the old version to `crates/core/tests/saves` so the upgrade is tested. The game copies an old save to `save.v<number>-backup.json` before converting it.
 
 ## Design decisions
 
@@ -57,6 +57,9 @@ The UI sends an action such as `{ "type": "startChore", "chore": "dishes" }` and
 - **Calls** ring while you're home doing something. Miss one, or leave the app, and it's a voicemail until 8 PM.
 - **"Later" means 6 PM tomorrow.** A broken promise costs 1 of 3 trust. Below 2, nobody accepts "later".
 - **No wrong game designs.** Each choice says what it does. Quality has diminishing returns and a ceiling that rises with developer level.
+- **Experience** comes from hours worked (10 XP each) and, more so, from releasing games: up to 100, 200 or 350 XP by scope, times the score out of 100.
+- **Every bug costs points:** 2.5 each for the first 14, then half a point each, with no maximum.
+- **Fame is gradual.** Each point of popularity brings about 2 more people to a launch.
 
 ## Placeholders
 
@@ -64,6 +67,8 @@ The UI sends an action such as `{ "type": "startChore", "chore": "dishes" }` and
 - Neighbors only want their lawns mown.
 - Sales arrive all at once on release day.
 - Projects are always private. The announcement field exists but does nothing yet.
+
+What comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Room left for the studio
 

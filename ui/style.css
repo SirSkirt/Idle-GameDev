@@ -86,9 +86,20 @@ input, textarea { width: 100%; min-height: 46px; border: 2px solid var(--line); 
 .choice button > b { display: block; font-size: 16px; } .choice .bar { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
 .choice [aria-pressed="true"] { border-color: var(--teal); background: #dff0ec; }
 .title { font-size: 26px; overflow-wrap: anywhere; }
-.release, .you { border-top: 1px solid var(--line); padding-top: 14px; display: grid; gap: 10px; }
+.release { border-top: 1px solid var(--line); padding-top: 14px; display: grid; gap: 10px; }
 .result { display: grid; gap: 10px; }
 dl { display: flex; flex-wrap: wrap; gap: 10px 22px; } dt { font-size: 14px; color: var(--soft); } dd { font-size: 26px; margin: 0; }
+table { width: 100%; border-collapse: collapse; } th { text-align: left; font-weight: 400; color: var(--soft); padding-right: 12px; } td { text-align: right; font-weight: 700; } tr { border-top: 1px solid var(--line); } th, td { padding: 7px 0; vertical-align: top; } tr > th { padding-right: 12px; }
+.tall { height: 100%; } .tall .sheet-body { flex: 1; align-content: start; } .record th { white-space: nowrap; }
+.tabs { display: grid; grid-template-columns: repeat(4, auto); gap: 6px; padding: 0 16px 12px; }
+.tabs button { min-height: 44px; border: 0; border-radius: 12px; background: #dfe9e4; font-weight: 700; font-size: 15px; padding: 0 4px; }
+.tabs [aria-pressed="true"] { background: var(--deep); color: #fff; }
+.owned { color: var(--good); }
+.record { background: #fff; border: 1px solid var(--line); border-radius: 14px; }
+.record > button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; border: 0; background: none; padding: 10px 14px; text-align: left; font-size: 15px; }
+.record > button > span:nth-child(2) { flex: 1; } .record button b { display: block; font-size: 17px; overflow-wrap: anywhere; } .record button i { font-style: normal; font-weight: 700; color: var(--teal); }
+.score { flex: none; width: 46px; height: 46px; border-radius: 12px; background: var(--butter); display: grid; place-content: center; font: 600 21px Fredoka, system-ui; }
+.record > .result { padding: 0 14px 14px; }
 .events { display: grid; gap: 8px; } .events li { background: #fff; border-radius: 12px; padding: 10px 14px; border: 1px solid var(--line); } .events .good { background: #d9f3df; } .events .bad { background: #ffe3db; }
 
 .toasts { position: fixed; z-index: 9; top: calc(var(--top) + 62px); left: 0; right: 0; display: grid; justify-items: center; gap: 6px; padding: 0 14px; pointer-events: none; }

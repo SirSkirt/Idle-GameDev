@@ -55,11 +55,16 @@ pub const GOODWILL_FOR_LATER: u32 = 2;
 
 pub const DEV_ENERGY_PER_HOUR: f64 = 8.0;
 pub const DEV_SESSIONS: [u32; 3] = [60, 120, 240];
-pub const DEV_MINUTES_PER_LEVEL: f64 = 600.0;
-pub const DEV_MAX_LEVEL: u32 = 6;
+pub const XP_PER_HOUR: f64 = 10.0;
+/// Total XP needed for level 2, 3, 4... The list's length sets the highest level.
+pub const LEVEL_XP: [f64; 9] = [100.0, 250.0, 450.0, 700.0, 1000.0, 1400.0, 1900.0, 2500.0, 3200.0];
 /// The best an area can get at developer level 1.
 pub const DEV_BASE_CEILING: f64 = 80.0;
+/// Stops mattering at level 6, when the ceiling reaches 100.
 pub const DEV_CEILING_PER_LEVEL: f64 = 4.0;
+/// From here on, each level means fewer new bugs instead of a higher ceiling.
+pub const CAREFUL_FROM_LEVEL: u32 = 7;
+pub const FEWER_BUGS_PER_LEVEL: f64 = 0.1;
 pub const DEV_SPEED_PER_LEVEL: f64 = 0.06;
 pub const FOCUS_SPEED_BONUS: f64 = 1.25;
 /// Share of bugs cleared per hour of testing (exponential).
@@ -69,8 +74,12 @@ pub const MIN_TO_RELEASE: f64 = 15.0;
 pub const PREMISE_BONUS: f64 = 8.0;
 
 pub const BASE_AUDIENCE: f64 = 30.0;
-pub const AUDIENCE_PER_POPULARITY: f64 = 4.0;
+pub const AUDIENCE_PER_POPULARITY: f64 = 2.0;
+/// Each reputation point changes sales by one part in this many.
+pub const REPUTATION_DIVISOR: f64 = 150.0;
 /// Sales land within this share of the forecast.
 pub const LUCK: f64 = 0.08;
+/// Points lost per bug, up to `MANY_BUGS`. Each one after that costs less, but always something.
 pub const BUG_PENALTY: f64 = 2.5;
-pub const MAX_BUG_PENALTY: f64 = 35.0;
+pub const MANY_BUGS: f64 = 14.0;
+pub const BUG_PENALTY_BEYOND: f64 = 0.5;

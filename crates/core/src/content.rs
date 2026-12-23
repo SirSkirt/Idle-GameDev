@@ -142,6 +142,35 @@ impl SoftwareId {
     }
 }
 
+// One-time purchases for the home setup. Effects multiply together; `effect` is shown to the player.
+ids!(UpgradeId: Desk, Debugger, Computer, Workstation);
+pub struct Upgrade {
+    pub name: &'static str,
+    pub blurb: &'static str,
+    pub effect: &'static str,
+    pub price: i64,
+    pub needs: Option<UpgradeId>,
+    /// Multiplies how fast all development goes, testing included.
+    pub speed: f64,
+    /// Multiplies the energy a development session costs.
+    pub energy: f64,
+    /// Multiplies how many new bugs your work adds.
+    pub new_bugs: f64,
+    /// Multiplies how fast testing (only) clears bugs.
+    pub testing: f64,
+}
+impl UpgradeId {
+    pub fn def(self) -> Upgrade {
+        let u = |name, blurb, effect, price| Upgrade { name, blurb, effect, price, needs: None, speed: 1.0, energy: 1.0, new_bugs: 1.0, testing: 1.0 };
+        match self {
+            Self::Desk => Upgrade { energy: 0.75, ..u("Comfy chair", "Your spine sends its regards.", "Development sessions cost 25% less energy.", 250) },
+            Self::Debugger => Upgrade { new_bugs: 0.7, testing: 1.4, ..u("Bug Hunter add-on", "Plugs into Vision Workspace and tuts at you.", "You add 30% fewer bugs, and testing clears them 40% faster.", 350) },
+            Self::Computer => Upgrade { speed: 1.2, ..u("Better computer", "Opens the editor before you forget why you wanted it.", "All development goes 20% faster.", 400) },
+            Self::Workstation => Upgrade { speed: 1.25, needs: Some(Self::Computer), ..u("Serious workstation", "The neighbors’ lights dim a little.", "All development goes another 25% faster.", 1800) },
+        }
+    }
+}
+
 /// Story, gameplay and polish. Also used for "how much do players care about each".
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct PerArea {
@@ -250,13 +279,15 @@ pub struct Scope {
     pub hours: f64,
     pub price: i64,
     pub reach: f64,
+    /// XP for releasing one, multiplied by its score out of 100.
+    pub release_xp: f64,
 }
 impl ScopeId {
     pub fn def(self) -> Scope {
         match self {
-            Self::Tiny => Scope { name: "Tiny", effect: "Quick to make well. Sells for $2.", hours: 3.0, price: 2, reach: 1.0 },
-            Self::Small => Scope { name: "Small", effect: "About twice the work. Sells for $4.", hours: 6.0, price: 4, reach: 1.1 },
-            Self::Ambitious => Scope { name: "Ambitious", effect: "About four times the work. Sells for $7.", hours: 12.0, price: 7, reach: 1.25 },
+            Self::Tiny => Scope { name: "Tiny", effect: "Quick to make well. Sells for $2.", hours: 3.0, price: 2, reach: 1.0, release_xp: 100.0 },
+            Self::Small => Scope { name: "Small", effect: "About twice the work. Sells for $4.", hours: 6.0, price: 4, reach: 1.1, release_xp: 200.0 },
+            Self::Ambitious => Scope { name: "Ambitious", effect: "About four times the work. Sells for $7.", hours: 12.0, price: 7, reach: 1.25, release_xp: 350.0 },
         }
     }
 }

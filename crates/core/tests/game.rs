@@ -1,4 +1,4 @@
-use idle_gamedev_core::{balance::*, content::*, dispatch, engine::*, phone, projects, session::{parse, Session}, state::*, view::view, Action as A};
+use idle_gamedev_core::{activity, balance::*, content::*, dispatch, engine::*, phone, projects, session::{parse, Session}, state::*, view::view, Action as A};
 
 fn game() -> State {
     State::new(0.0, 7)
@@ -277,9 +277,9 @@ fn development_needs_software_and_has_diminishing_returns() {
 
 #[test]
 fn polishing_fixes_more_bugs_than_it_adds() {
-    for minutes in [0.0, 3000.0] {
+    for xp in [0.0, 1000.0] {
         let mut s = with_project(ScopeId::Ambitious);
-        s.dev_minutes = minutes;
+        s.xp = xp;
         s.projects[0].bugs = 44.0;
         s.projects[0].quality.polish = 97.0; // still worth it when polish itself is maxed out
         let p = projects::current(&s).unwrap();
@@ -431,4 +431,129 @@ fn a_normal_playthrough_reaches_a_good_first_release() {
     money.sort();
     println!("bought on day {}..{} (median {}), released on day {}..{} (median {}), launch money {}..{}", days_to_buy[0], days_to_buy[39], days_to_buy[20], days_to_release[0], days_to_release[39], days_to_release[20], money[0], money[39]);
     assert!((3..=5).contains(&days_to_buy[20]) && days_to_release[39] <= 14);
+}
+
+#[test]
+fn a_version_1_save_keeps_everything() {
+    let old: serde_json::Value = serde_json::from_str(include_str!("saves/v1.json")).unwrap();
+    let mut s = parse(include_str!("saves/v1.json")).unwrap();
+    assert_eq!((s.version, s.money, s.popularity, s.reputation), (SAVE_VERSION, old["money"].as_i64().unwrap(), 10, 11));
+    assert_eq!(s.projects.len(), 2);
+    assert_eq!(s.projects[0].name, "Mystery Castle");
+    let r = s.projects[0].release.clone().unwrap();
+    assert_eq!((r.score, r.sales, r.reviews.len()), (91, old["projects"][0]["release"]["sales"].as_i64().unwrap(), 3));
+    // Level 6 with 95 hours stays level 6, with its ceiling of 100, plus XP for the release.
+    assert_eq!((projects::level_at(s.xp), projects::player_as_worker(&s).ceiling, r.xp), (6, 100.0, 319));
+    // The session that was running still finishes.
+    finish(&mut s);
+    assert!(s.projects[1].quality.gameplay > 20.0);
+}
+
+#[test]
+fn no_old_level_is_lost() {
+    for hours in 0..120 {
+        let mut old: serde_json::Value = serde_json::from_str(include_str!("saves/v1.json")).unwrap();
+        old["dev_minutes"] = (hours * 60).into();
+        old["projects"] = serde_json::json!([]);
+        old["activity"] = serde_json::Value::Null;
+        let s = parse(&old.to_string()).unwrap();
+        assert!(projects::level_at(s.xp) >= (1 + hours / 10).min(6), "{hours}h");
+    }
+}
+
+#[test]
+fn opening_an_old_save_backs_it_up_first() {
+    let dir = std::env::temp_dir().join(format!("idle-gamedev-upgrade-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("save.json");
+    std::fs::write(&path, include_str!("saves/v1.json")).unwrap();
+    let v = Session::open(&path, 0.0).tick(1e9);
+    assert!(v["saveError"].is_null() && v["computer"]["career"]["games"] == 1);
+    assert_eq!(std::fs::read_to_string(dir.join("save.v1-backup.json")).unwrap(), include_str!("saves/v1.json"));
+    assert!(std::fs::read_to_string(&path).unwrap().contains("\"version\":2"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn work_and_releases_both_give_xp() {
+    let mut s = with_project(ScopeId::Tiny);
+    act(&mut s, A::StartDev { task: Task::Story, minutes: 120 });
+    finish(&mut s);
+    assert!((s.xp - 20.0).abs() < 1e-6);
+    s.xp = 99.0;
+    act(&mut s, A::StartDev { task: Task::Gameplay, minutes: 240 });
+    finish(&mut s);
+    assert!(has_log(&s, "level 2 developer"));
+    let (before, project) = (s.xp, s.current_project.unwrap());
+    act(&mut s, A::ReleaseGame { project });
+    let r = s.projects[0].release.as_ref().unwrap();
+    assert!(r.xp > 0 && s.xp == before + r.xp as f64);
+}
+
+#[test]
+fn every_level_is_worth_having() {
+    let mut s = game();
+    let mut last = projects::player_as_worker(&s);
+    for xp in LEVEL_XP {
+        s.xp = xp;
+        let w = projects::player_as_worker(&s);
+        assert!(w.speed > last.speed && (w.ceiling > last.ceiling || w.new_bugs < last.new_bugs));
+        last = w;
+    }
+    assert_eq!((projects::level_at(s.xp), last.ceiling), (projects::MAX_LEVEL, 100.0));
+}
+
+#[test]
+fn upgrades_do_what_they_say() {
+    let mut s = with_project(ScopeId::Small);
+    s.projects[0].bugs = 40.0;
+    s.money = 249;
+    assert!(dispatch(&mut s, A::BuyUpgrade { upgrade: UpgradeId::Desk }).is_err());
+    s.money = 10_000;
+    assert!(dispatch(&mut s, A::BuyUpgrade { upgrade: UpgradeId::Workstation }).unwrap_err().contains("better computer"));
+    let look = |s: &State, t| projects::forecast_work(s, projects::current(s).unwrap(), t, 240);
+    let (cost, story, build, test) = (activity::dev_cost(&s, 60), look(&s, Task::Story), look(&s, Task::Gameplay), look(&s, Task::Testing));
+    act(&mut s, A::BuyUpgrade { upgrade: UpgradeId::Desk });
+    assert_eq!((cost, activity::dev_cost(&s, 60)), (8, 6));
+    act(&mut s, A::BuyUpgrade { upgrade: UpgradeId::Debugger });
+    assert!(look(&s, Task::Gameplay).1 < build.1 && look(&s, Task::Testing).1 < test.1);
+    act(&mut s, A::BuyUpgrade { upgrade: UpgradeId::Computer });
+    act(&mut s, A::BuyUpgrade { upgrade: UpgradeId::Workstation });
+    assert!(look(&s, Task::Story).0 > story.0);
+    assert_eq!(s.money, 10_000 - 250 - 350 - 400 - 1800);
+    assert!(dispatch(&mut s, A::BuyUpgrade { upgrade: UpgradeId::Desk }).is_err());
+}
+
+#[test]
+fn every_bug_fixed_helps_the_score() {
+    let mut s = with_project(ScopeId::Small);
+    s.projects[0].quality = PerArea { story: 90.0, gameplay: 90.0, polish: 90.0 };
+    let mut last = 0.0;
+    for bugs in (0..=60).rev() {
+        s.projects[0].bugs = f64::from(bugs);
+        let score = projects::evaluate(&s.projects[0]).0;
+        assert!(score > last, "{bugs} bugs");
+        last = score;
+    }
+}
+
+/// Five good games in a row should build a following, not an empire.
+#[test]
+fn popularity_builds_gradually() {
+    for scope in [ScopeId::Tiny, ScopeId::Small, ScopeId::Ambitious] {
+        let mut s = with_project(scope);
+        let mut earned = vec![];
+        for _ in 0..5 {
+            if s.current_project.is_none() {
+                act(&mut s, A::CreateProject { name: "Next".into(), genre: GenreId::Mystery, premise: 0, focus: FocusId::Story, scope });
+            }
+            let p = s.projects.last_mut().unwrap();
+            p.quality = PerArea { story: 80.0, gameplay: 80.0, polish: 80.0 };
+            let project = p.id;
+            act(&mut s, A::ReleaseGame { project });
+            earned.push(s.projects.last().unwrap().release.as_ref().unwrap().money);
+        }
+        println!("{scope:?}: {earned:?}, popularity {}, reputation {}", s.popularity, s.reputation);
+        assert!(earned.windows(2).all(|w| w[1] > w[0] * 9 / 10 && w[1] < w[0] * 22 / 10));
+    }
 }

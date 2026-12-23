@@ -3,7 +3,7 @@
 use crate::{balance::*, content::*, util::*};
 use serde::{Deserialize, Serialize};
 
-pub const SAVE_VERSION: u32 = 1;
+pub const SAVE_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct State {
@@ -30,6 +30,8 @@ pub struct State {
     pub projects: Vec<Project>,
     pub current_project: Option<u32>,
     pub dev_minutes: f64,
+    pub xp: f64,
+    pub upgrades: Vec<UpgradeId>,
     pub popularity: i64,
     pub reputation: i64,
     pub log: Vec<LogEntry>,
@@ -103,6 +105,10 @@ pub struct Commitment {
 pub struct Worker {
     pub ceiling: f64,
     pub speed: f64,
+    /// Multiplies how many new bugs their work adds.
+    pub new_bugs: f64,
+    /// Multiplies how fast their testing clears bugs.
+    pub testing: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -134,6 +140,7 @@ pub struct Release {
     pub money: i64,
     pub popularity: i64,
     pub reputation: i64,
+    pub xp: i64,
     pub reviews: Vec<Review>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -177,6 +184,8 @@ impl State {
             projects: vec![],
             current_project: None,
             dev_minutes: 0.0,
+            xp: 0.0,
+            upgrades: vec![],
             popularity: 0,
             reputation: 0,
             log: vec![],

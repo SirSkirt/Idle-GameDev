@@ -27,7 +27,8 @@ export const Bar = ({ label, value, text, tone = '' }) => html`<div class="bar $
   <div class="track" role="meter" aria-label=${label} aria-valuenow=${Math.round(value)} aria-valuemin="0" aria-valuemax="100"><i style=${{ width: `${value}%` }}></i></div>
 </div>`;
 
-export const Sheet = ({ title, onClose, children }) => {
+/** `top` stays put above the scrolling part. A new `page` starts scrolled to the top. */
+export const Sheet = ({ title, onClose, top, page, children }) => {
   const ref = useRef();
   useLayoutEffect(() => {
     ref.current.focus();
@@ -36,9 +37,9 @@ export const Sheet = ({ title, onClose, children }) => {
     return () => removeEventListener('keydown', key);
   }, []);
   return html`<div class="shade" onClick=${(e) => e.target === e.currentTarget && onClose()}>
-    <div class="sheet" role="dialog" aria-modal="true" aria-label=${title} tabindex="-1" ref=${ref}>
+    <div class="sheet ${top ? 'tall' : ''}" role="dialog" aria-modal="true" aria-label=${title} tabindex="-1" ref=${ref}>
       <div class="sheet-top"><h2>${title}</h2><button class="round" aria-label="Close" onClick=${onClose}><${Icon} name="close" /></button></div>
-      <div class="sheet-body">${children}</div>
+      ${top}<div class="sheet-body" key=${page}>${children}</div>
     </div>
   </div>`;
 };

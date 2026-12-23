@@ -32,7 +32,8 @@ const Now = ({ v, game }) => {
 const Goal = ({ v }) => {
   const [item] = v.computer.software, p = v.computer.project;
   if (!item.owned) return html`<section class="goal"><b>Goal: buy ${item.name}</b><span>$${Math.min(v.money, item.price)} of $${item.price}</span><div class="track"><i style=${{ width: `${Math.min(100, (v.money / item.price) * 100)}%` }}></i></div></section>`;
-  const text = p ? `Goal: finish “${p.name}” and release it when you’re happy with it` : v.computer.released.length ? 'Goal: use that feedback and start your next game' : 'Goal: start your first game on the computer';
+  const affordable = v.computer.upgrades.some((u) => !u.owned && !u.whyNot);
+  const text = p ? `Goal: finish “${p.name}” and release it when you’re happy with it` : v.computer.released.length ? `Goal: start your next game${affordable ? '. You can afford an upgrade, too' : ''}` : 'Goal: start your first game on the computer';
   return html`<section class="goal"><b>${text}</b></section>`;
 };
 
@@ -52,7 +53,7 @@ const Actions = ({ v, game }) => {
   const waiting = v.phone.calls.filter((c) => c.status !== 'ringing').length;
   const items = [
     ['chores', 'list', 'Go look at chores list', v.chores.paid ? 'All done, paid' : `${left} left, $${v.chores.reward} for all`],
-    ['computer', 'computer', 'Use the computer', v.computer.project ? `“${v.computer.project.name}”` : v.computer.software[0].owned ? 'Make a game' : 'Browse software'],
+    ['computer', 'computer', 'Use the computer', v.computer.project ? `“${v.computer.project.name}”` : v.computer.software[0].owned ? (v.computer.released.length ? 'Make your next game' : 'Make a game') : 'Browse software'],
     ['food', 'food', 'Eat', v.hungerCost > 1 ? 'You’re hungry' : 'Kitchen'],
     ['bed', 'bed', 'Rest or go to bed', v.energy < 25 ? 'You’re tired' : 'Recover energy'],
     ['phone', 'phone', 'Phone', waiting ? `${waiting} job offer${waiting > 1 ? 's' : ''} waiting` : 'No messages'],

@@ -112,10 +112,13 @@ fn call(s: &State, c: &Call) -> Value {
 fn computer(s: &State) -> Value {
     let option = |id: Value, name: &str, effect: &str| json!({ "id": id, "name": name, "effect": effect });
     json!({
-        "level": projects::level(s),
-        "levelMax": DEV_MAX_LEVEL,
-        "levelProgress": if projects::level(s) == DEV_MAX_LEVEL { 1.0 } else { (s.dev_minutes / DEV_MINUTES_PER_LEVEL).fract() },
-        "ceiling": projects::player_as_worker(s).ceiling,
+        "developer": developer(s),
+        "upgrades": UpgradeId::ALL.iter().map(|&id| {
+            let d = id.def();
+            json!({ "id": id, "name": d.name, "blurb": d.blurb, "effect": d.effect, "price": d.price,
+                "owned": s.upgrades.contains(&id), "whyNot": why_not(projects::check_upgrade(s, id)) })
+        }).collect::<Vec<_>>(),
+        "career": career(s),
         "software": SoftwareId::ALL.iter().map(|&id| {
             let d = id.def();
             json!({ "id": id, "name": d.name, "blurb": d.blurb, "price": d.price, "owned": s.software.contains(&id) })
@@ -136,10 +139,40 @@ fn computer(s: &State) -> Value {
         "released": s.projects.iter().rev().filter_map(|p| {
             let r = p.release.as_ref()?;
             let (best, worst) = reviews::extremes(p);
-            let mut v = json!({ "id": p.id, "name": p.name, "summary": summary(p), "strongest": best.name(), "weakest": worst.name(), "price": p.scope.def().price });
+            let mut v = json!({ "id": p.id, "name": p.name, "summary": summary(p), "strongest": best.name(), "weakest": worst.name(), "hours": p.hours.round(), "bugs": p.bugs.round(), "premise": p.genre.def().premises[p.premise], "genre": p.genre.def().name, "scope": p.scope.def().name, "focus": p.focus.def().name, "price": p.scope.def().price });
             v["result"] = json!(r);
             Some(v)
         }).collect::<Vec<_>>(),
+    })
+}
+fn developer(s: &State) -> Value {
+    let (level, w) = (projects::level_at(s.xp), projects::player_as_worker(s));
+    let start = if level > 1 { LEVEL_XP[level as usize - 2] } else { 0.0 };
+    let next = LEVEL_XP.get(level as usize - 1);
+    json!({
+        "level": level,
+        "levelMax": projects::MAX_LEVEL,
+        "progress": next.map_or(1.0, |n| (s.xp - start) / (n - start)),
+        "xp": s.xp.floor(),
+        "nextXp": next,
+        "nextPerk": next.map(|_| projects::level_perk(level + 1)),
+        "xpPerHour": XP_PER_HOUR,
+        "speed": (w.speed * 100.0).round(),
+        "ceiling": w.ceiling,
+        "newBugs": (w.new_bugs * 100.0).round(),
+        "testing": (w.speed * w.testing * 100.0).round(),
+        "sessionCost": activity::dev_cost(s, 60),
+    })
+}
+fn career(s: &State) -> Value {
+    let out: Vec<_> = s.projects.iter().filter_map(|p| p.release.as_ref()).collect();
+    json!({
+        "games": out.len(),
+        "sales": out.iter().map(|r| r.sales).sum::<i64>(),
+        "money": out.iter().map(|r| r.money).sum::<i64>(),
+        "best": out.iter().map(|r| r.score).max(),
+        "audience": projects::audience(s).round(),
+        "trust": ((projects::trust(s) - 1.0) * 100.0).round(),
     })
 }
 fn summary(p: &Project) -> String {

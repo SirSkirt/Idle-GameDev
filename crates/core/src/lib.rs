@@ -35,6 +35,7 @@ pub enum Action {
     PromiseLater { call: u32 },
     StartPromisedJob { commitment: u32 },
     BuySoftware { software: SoftwareId },
+    BuyUpgrade { upgrade: UpgradeId },
     CreateProject { name: String, genre: GenreId, premise: usize, focus: FocusId, scope: ScopeId },
     StartDev { task: Task, minutes: u32 },
     ReleaseGame { project: u32 },
@@ -54,6 +55,7 @@ pub fn dispatch(s: &mut State, action: Action) -> Outcome {
         Action::PromiseLater { call } => phone::promise_later(s, call),
         Action::StartPromisedJob { commitment } => phone::start_promised(s, commitment),
         Action::BuySoftware { software } => projects::buy_software(s, software),
+        Action::BuyUpgrade { upgrade } => projects::buy_upgrade(s, upgrade),
         Action::CreateProject { name, genre, premise, focus, scope } => {
             projects::create(s, &name, genre, premise, focus, scope)
         }

@@ -1,6 +1,6 @@
 //! A running game plus its save file. Both the Tauri app and the dev server use this.
 
-use crate::{dispatch, engine, state::*, util::lower_first, view, Action};
+use crate::{balance::*, content::ScopeId, dispatch, engine, projects, state::*, util::lower_first, view, Action};
 use serde_json::{json, Value};
 use std::{
     fs, io,
@@ -24,14 +24,20 @@ impl Session {
         let path = path.into();
         let mut save_error = None;
         let state = match fs::read_to_string(&path) {
-            Ok(text) => parse(&text).unwrap_or_else(|e| {
+            Ok(text) => {
+                // Keep a copy of a save from an older version before it's converted and overwritten.
+                if let Some(old) = version(&text).filter(|&v| v < u64::from(SAVE_VERSION)) {
+                    let _ = fs::write(path.with_extension(format!("v{old}-backup.json")), &text);
+                }
+                parse(&text).unwrap_or_else(|e| {
                 let aside = path.with_extension(format!("unreadable-{now_ms:.0}.json"));
                 save_error = Some(match fs::rename(&path, &aside) {
                     Ok(()) => format!("Your save couldn’t be read ({e}), so this is a new game. The old file was kept."),
                     Err(_) => format!("Your save couldn’t be read ({e})."),
                 });
                 fresh(now_ms)
-            }),
+            })
+            }
             Err(_) => fresh(now_ms),
         };
         Session { state, path, saved_at: 0.0, save_error, away: vec![] }
@@ -113,6 +119,9 @@ impl Session {
     }
 }
 
+fn version(text: &str) -> Option<u64> {
+    serde_json::from_str::<Value>(text).ok()?["version"].as_u64()
+}
 fn fresh(now_ms: f64) -> State {
     State::new(now_ms, now_ms as u64 as u32)
 }
@@ -127,13 +136,39 @@ fn write_atomically(path: &Path, text: &str) -> io::Result<()> {
     fs::rename(&tmp, path)
 }
 
+/// v1 -> v2: levels used to be hours worked / 10, up to 6. Now they come from XP, which releases
+/// also give. Players get XP for past hours and releases, and never less than their old level needs.
+fn upgrade_v1(json: &mut Value) {
+    let hours = json["dev_minutes"].as_f64().unwrap_or(0.0) / 60.0;
+    let old_level = (1 + (hours / 10.0) as usize).min(6);
+    let floor = if old_level > 1 { LEVEL_XP[old_level - 2] } else { 0.0 };
+    let mut xp = (hours * XP_PER_HOUR).max(floor);
+    for p in json["projects"].as_array_mut().into_iter().flatten() {
+        let Ok(scope) = serde_json::from_value::<ScopeId>(p["scope"].clone()) else { continue };
+        if p["release"].is_object() {
+            let earned = projects::release_xp(scope, p["release"]["score"].as_f64().unwrap_or(0.0));
+            p["release"]["xp"] = json!(earned);
+            xp += earned as f64;
+        }
+    }
+    json["xp"] = json!(xp);
+    json["upgrades"] = json!([]);
+    // A development session that was running carries its worker with it.
+    if json["activity"]["kind"]["worker"].is_object() {
+        json["activity"]["kind"]["worker"]["new_bugs"] = json!(1.0);
+        json["activity"]["kind"]["worker"]["testing"] = json!(1.0);
+    }
+    json["version"] = json!(2);
+}
+
 /// Read a save. When the format changes, bump SAVE_VERSION and upgrade the JSON here, step by step,
 /// before it's turned into a State.
 pub fn parse(text: &str) -> Result<State, String> {
-    let json: Value = serde_json::from_str(text.trim()).map_err(|_| "That isn’t a save")?;
+    let mut json: Value = serde_json::from_str(text.trim()).map_err(|_| "That isn’t a save")?;
     match json["version"].as_u64() {
         None => return Err("That isn’t an Idle GameDev save".into()),
         Some(v) if v > u64::from(SAVE_VERSION) => return Err("That save is from a newer version of the game".into()),
+        Some(1) => upgrade_v1(&mut json),
         Some(_) => {}
     }
     let s: State = serde_json::from_value(json).map_err(|_| "That save is damaged")?;

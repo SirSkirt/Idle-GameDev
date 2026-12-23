@@ -59,7 +59,7 @@ const Person = ({ pose }) => {
   </g></g>`;
 };
 
-const Room = ({ pose, hour, hasSoftware, ringing }) => {
+const Room = ({ pose, hour, hasSoftware, owns, ringing }) => {
   const night = isNight(hour), asleep = pose === 'sleep', working = pose === 'computer';
   return html`<svg viewBox="0 0 400 250" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
     <rect x="-200" y="-300" width="800" height="490" fill="#f6b89a" /><rect x="-200" y="186" width="800" height="80" fill="#c97f55" />
@@ -75,10 +75,11 @@ const Room = ({ pose, hour, hasSoftware, ringing }) => {
       <path class=${asleep ? 'blanket' : ''} d=${asleep ? 'M44 170q30-18 80 0v20H44z' : 'M54 172h70v18H54z'} fill="#1f7a74" /><path d="M54 178h70" stroke="#2c958d" stroke-width="3" /></g>
     ${asleep && html`<g class="zzz" fill="#fff" font-family="Fredoka" font-weight="600"><text x="58" y="146" font-size="15">z</text><text x="70" y="132" font-size="20">z</text><text x="85" y="114" font-size="26">Z</text></g>`}
     <g><rect x="184" y="158" width="62" height="7" rx="2" fill="#8a5230" /><path d="M190 164v40M240 164v40" stroke="#8a5230" stroke-width="6" />
-      <rect x="208" y="122" width="34" height="29" rx="3" fill="#e8e3d6" /><rect x="212" y="126" width="26" height="20" fill=${working ? '#0d3b2e' : '#25383a'} />
+      <rect x="208" y="122" width="34" height="29" rx="3" fill=${owns('computer') ? '#12403f' : '#e8e3d6'} />${owns('workstation') && html`<path d="M194 122h12v20h-12z" fill="#0d3b2e" stroke="#12403f" stroke-width="3" /><path d="M200 143v12" stroke="#12403f" stroke-width="3" /><rect x="224" y="172" width="12" height="28" rx="2" fill="#12403f" /><path d="M227 178h6M227 183h6" stroke="#7df0a8" stroke-width="2" />`}<rect x="212" y="126" width="26" height="20" fill=${working ? '#0d3b2e' : '#25383a'} />
       ${working ? html`<g class="code" stroke="#7df0a8" stroke-width="2"><path d="M215 130h12" /><path d="M215 134.5h18" /><path d="M215 139h9" /><path d="M215 143h15" /></g>` : hasSoftware && html`<circle cx="225" cy="136" r="3" fill="#7df0a8" />`}
       <path d="M220 151h10v7h-10z" fill="#cfc8b8" /><rect x="188" y="154" width="18" height="4" rx="1" fill="#e8e3d6" />
-      <path d="M156 202v-22h22v22" stroke="#12403f" stroke-width="5" fill="none" stroke-linejoin="round" /><path d="M156 180v-26" stroke="#12403f" stroke-width="5" stroke-linecap="round" /></g>
+      ${owns('desk') ? html`<path d="M167 182v18M156 203l11-5 11 5" stroke="#12403f" stroke-width="4" fill="none" stroke-linecap="round" /><rect x="152" y="175" width="29" height="9" rx="4" fill="#ff5a3c" /><rect x="149" y="142" width="9" height="38" rx="4" fill="#ff5a3c" />`
+        : html`<path d="M156 202v-22h22v22" stroke="#12403f" stroke-width="5" fill="none" stroke-linejoin="round" /><path d="M156 180v-26" stroke="#12403f" stroke-width="5" stroke-linecap="round" />`}</g>
     <g><rect x="334" y="160" width="80" height="44" fill="#fff4e2" /><rect x="328" y="153" width="90" height="9" rx="2" fill="#12403f" /><path d="M364 166v36" stroke="#e5d3b8" stroke-width="2" /><circle cx="358" cy="182" r="2" fill="#12403f" /><circle cx="371" cy="182" r="2" fill="#12403f" />
       <path d="M372 153v-17q0-9-9-9t-9 8" stroke="#9fb1af" stroke-width="5" fill="none" stroke-linecap="round" /><path d="M384 153v-5h14v5zM386 148v-4h10v4z" fill="#8fd3ee" /></g>
     <g class=${ringing ? 'ring' : ''}><rect x="328" y="82" width="20" height="30" rx="4" fill="#12403f" /><path d="M332 88h12" stroke="#ffd25e" stroke-width="4" stroke-linecap="round" /><g fill="#fff"><circle cx="334" cy="98" r="1.5" /><circle cx="338" cy="98" r="1.5" /><circle cx="342" cy="98" r="1.5" /><circle cx="334" cy="104" r="1.5" /><circle cx="338" cy="104" r="1.5" /><circle cx="342" cy="104" r="1.5" /></g></g>
@@ -112,5 +113,5 @@ export const Scene = ({ v }) => {
   const pose = v.activity?.pose ?? 'idle';
   return pose === 'mow'
     ? html`<${Lawn} hour=${v.hour} progress=${v.activity.progress} />`
-    : html`<${Room} pose=${pose} hour=${v.hour} hasSoftware=${v.computer.software[0].owned} ringing=${v.phone.calls.some((c) => c.status === 'ringing')} />`;
+    : html`<${Room} pose=${pose} hour=${v.hour} hasSoftware=${v.computer.software[0].owned} owns=${(id) => v.computer.upgrades.some((u) => u.id === id && u.owned)} ringing=${v.phone.calls.some((c) => c.status === 'ringing')} />`;
 };

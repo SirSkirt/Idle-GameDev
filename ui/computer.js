@@ -55,27 +55,58 @@ const Project = ({ v, game }) => {
 
 const Result = ({ g }) => { const r = g.result; return html`<article class="result">
   <h3 class="title">${g.name}</h3><p>${g.summary}. Released on day ${r.day}.</p>
-  <dl><div><dt>Score</dt><dd>${r.score}</dd></div><div><dt>Sales</dt><dd>${r.sales}</dd></div><div><dt>Earned</dt><dd>$${r.money}</dd></div><div><dt>Popularity</dt><dd>${signed(r.popularity)}</dd></div><div><dt>Reputation</dt><dd>${signed(r.reputation)}</dd></div></dl>
-  ${r.reviews.map((w) => html`<blockquote key=${w.name}><span class="stars" aria-label="${w.stars} out of 5 stars">${'★'.repeat(w.stars)}<i>${'★'.repeat(5 - w.stars)}</i></span> ${w.text}<cite>${w.name}</cite></blockquote>`)}
-  <p>Strongest: ${g.strongest.toLowerCase()}. Weakest: ${g.weakest.toLowerCase()}.${r.bug_penalty ? ` Bugs cost it ${r.bug_penalty} points.` : ' Bugs didn’t hurt it.'}</p>
+  <dl><div><dt>Score</dt><dd>${r.score}</dd></div><div><dt>Sales</dt><dd>${r.sales}</dd></div><div><dt>Earned</dt><dd>$${r.money}</dd></div><div><dt>Popularity</dt><dd>${signed(r.popularity)}</dd></div><div><dt>Reputation</dt><dd>${signed(r.reputation)}</dd></div><div><dt>Experience</dt><dd>+${r.xp}</dd></div></dl>
+  <${Reviews} g=${g} />
 </article>`; };
 
+const Reviews = ({ g }) => html`${g.result.reviews.map((w) => html`<blockquote key=${w.name}><span class="stars" aria-label="${w.stars} out of 5 stars">${'★'.repeat(w.stars)}<i>${'★'.repeat(5 - w.stars)}</i></span> ${w.text}<cite>${w.name}</cite></blockquote>`)}
+  <p>Strongest: ${g.strongest.toLowerCase()}. Weakest: ${g.weakest.toLowerCase()}.${g.result.bug_penalty ? ` Bugs cost it ${g.result.bug_penalty} points.` : ' Bugs didn’t hurt it.'}</p>`;
+
+const LastTime = ({ g }) => g && html`<${Notice}><b>Last time:</b> ${g.name} scored ${g.result.score}. Its weakest part was ${g.weakest.toLowerCase()}${g.result.bug_penalty ? `, and bugs cost it ${g.result.bug_penalty} points` : ''}.<//>`;
+
+const Setup = ({ v, game }) => html`<p>One-time purchases. They work on every game from your next session on.</p>
+  <ul class="rows">${v.computer.upgrades.map((u) => html`<li key=${u.id}>
+    <div><b>${u.name}</b> <span class="price">$${u.price}</span><p><b>${u.effect}</b></p><p>${u.blurb}</p>${!u.owned && u.whyNot && html`<p class="why">${u.whyNot}</p>`}</div>
+    ${u.owned ? html`<b class="owned">Owned</b>` : html`<${Btn} disabled=${u.whyNot} onClick=${() => game.act('buyUpgrade', { upgrade: u.id })}>Buy<//>`}
+  </li>`)}</ul>`;
+
+const You = ({ v }) => {
+  const d = v.computer.developer, c = v.computer.career;
+  const facts = [['Work speed', `${d.speed}%`], ['Testing speed', `${d.testing}%`], ['New bugs you add', `${d.newBugs}%`], ['Best any part of a game can get', d.ceiling], ['Energy per hour of work', d.sessionCost]];
+  return html`<${Bar} label="Developer level ${d.level} of ${d.levelMax}" value=${d.progress * 100} text=${d.nextXp ? `${d.xp} of ${d.nextXp} XP` : `${d.xp} XP`} />
+    ${d.nextPerk ? html`<p><b>Level ${d.level + 1}:</b> ${d.nextPerk}</p>` : html`<p>You’ve reached the top level.</p>`}
+    <p>Every hour of development gives ${d.xpPerHour} XP. Releasing a game gives a lot more, especially a bigger or better one.</p>
+    <h3>What you can do now</h3>
+    <table><tbody>${facts.map(([name, value]) => html`<tr key=${name}><th scope="row">${name}</th><td>${value}</td></tr>`)}</tbody></table>
+    <p class="hint">100% is a level 1 developer with no upgrades.</p>
+    <h3>Your name out there</h3>
+    <dl><div><dt>Popularity</dt><dd>${v.popularity}</dd></div><div><dt>Reputation</dt><dd>${v.reputation}</dd></div></dl>
+    <p>Popularity is how many people know you. About ${c.audience} would look at your next game.</p>
+    <p>Reputation is how much they trust you. It currently ${c.trust === 0 ? 'doesn’t change your sales' : `${c.trust > 0 ? 'adds' : 'removes'} ${Math.abs(c.trust)}% ${c.trust > 0 ? 'to' : 'from'} your sales`}.</p>`;
+};
+
+const History = ({ v }) => {
+  const c = v.computer.career, games = v.computer.released, [open, setOpen] = useState(null);
+  if (!games.length) return html`<p>Nothing here yet. Every game you release gets a page, good or bad.</p>`;
+  return html`<dl><div><dt>Games</dt><dd>${c.games}</dd></div><div><dt>Total sales</dt><dd>${c.sales}</dd></div><div><dt>Total earned</dt><dd>$${c.money}</dd></div><div><dt>Best score</dt><dd>${c.best}</dd></div></dl>
+    ${games.map((g) => { const r = g.result, on = open === g.id; return html`<article class="record" key=${g.id}>
+      <button aria-expanded=${on} onClick=${() => setOpen(on ? null : g.id)}><span class="score">${r.score}</span><span><b>${g.name}</b>${g.scope} ${g.genre.toLowerCase()}, day ${r.day}. $${r.money}</span><i>${on ? 'Hide' : 'Details'}</i></button>
+      ${on && html`<div class="result"><table><tbody>
+        ${[['Genre', g.genre], ['Premise', g.premise], ['Focus', g.focus], ['Scope', g.scope], ['Work put in', `${g.hours}h`], ['Released', `Day ${r.day}`], ['Sales', `${r.sales} at $${g.price}`], ['Earned', `$${r.money}`], ['Popularity', signed(r.popularity)], ['Reputation', signed(r.reputation)], ['Experience', `+${r.xp} XP`], ['Bugs left in', g.bugs]].map(([k, x]) => html`<tr key=${k}><th scope="row">${k}</th><td>${x}</td></tr>`)}
+      </tbody></table><${Reviews} g=${g} /></div>`}
+    </article>`; })}`;
+};
+
+const TABS = [['games', 'Games'], ['setup', 'Upgrades'], ['you', 'You'], ['history', 'History']];
+
 export const Computer = ({ v, game }) => {
-  const c = v.computer, [seen, setSeen] = useState(c.released[0]?.id), [open, setOpen] = useState(null);
-  const latest = c.released[0], fresh = latest && latest.id !== seen;
-  const close = () => game.open(null);
-  if (fresh) return html`<${Sheet} key="result" title="It’s out!" onClose=${close}><${Result} g=${latest} /><${Btn} onClick=${() => setSeen(latest.id)}>Back to the desk<//><//>`;
-  const owned = c.software.some((s) => s.owned);
-  return html`<${Sheet} key=${c.project ? 'project' : 'desk'} title="Computer" onClose=${close}>
-    <${Store} v=${v} game=${game} />
-    ${owned && (c.project ? html`<${Project} key=${c.project.id} v=${v} game=${game} />` : html`<${Design} v=${v} game=${game} />`)}
-    ${owned && html`<section class="you"><h3>You, the developer</h3>
-      <${Bar} label="Developer level" value=${c.levelProgress * 100} text="${c.level} of ${c.levelMax}" />
-      <p>Every hour of work counts. Each level makes you a bit faster and raises how good any part of a game can get (now ${c.ceiling}).</p>
-      <dl><div><dt>Popularity</dt><dd>${v.popularity}</dd></div><div><dt>Reputation</dt><dd>${v.reputation}</dd></div></dl>
-      <p>Popularity is how many people know you. Reputation is how much they trust you. Both help sales.</p></section>`}
-    ${c.released.length > 0 && html`<h3>Released games</h3><ul class="rows">${c.released.map((g) => html`<li key=${g.id} class="game">
-      <div><b>${g.name}</b><p>Scored ${g.result.score}, earned $${g.result.money}</p></div><${Btn} kind="quiet" onClick=${() => setOpen(open === g.id ? null : g.id)}>${open === g.id ? 'Hide' : 'Reviews'}<//>
-      ${open === g.id && html`<${Result} g=${g} />`}</li>`)}</ul>`}
+  const c = v.computer, [seen, setSeen] = useState(c.released[0]?.id), [tab, setTab] = useState('games');
+  const latest = c.released[0], close = () => game.open(null);
+  if (latest && latest.id !== seen) return html`<${Sheet} key="result" title="It’s out!" onClose=${close}><${Result} g=${latest} /><${Btn} onClick=${() => setSeen(latest.id)}>Back to the desk<//><//>`;
+  if (!c.software.some((s) => s.owned)) return html`<${Sheet} key="store" title="Computer" onClose=${close}><${Store} v=${v} game=${game} /><//>`;
+  const tabs = html`<div class="tabs">${TABS.map(([id, name]) => html`<button key=${id} aria-pressed=${id === tab} onClick=${() => setTab(id)}>${name}</button>`)}</div>`;
+  return html`<${Sheet} key="desk" page=${tab + (c.project?.id ?? '')} title="Computer" top=${tabs} onClose=${close}>
+    ${tab === 'setup' ? html`<${Setup} v=${v} game=${game} />` : tab === 'you' ? html`<${You} v=${v} />` : tab === 'history' ? html`<${History} v=${v} />`
+      : c.project ? html`<${Project} key=${c.project.id} v=${v} game=${game} />` : html`<${LastTime} g=${latest} /><${Design} v=${v} game=${game} />`}
   <//>`;
 };
