@@ -20,8 +20,8 @@ fn now_ms() -> f64 {
 }
 
 #[tauri::command]
-fn tick(game: State<Game>) -> Value {
-    game.lock().tick(now_ms())
+fn tick(game: State<Game>, paused: bool) -> Value {
+    game.lock().tick(now_ms(), paused)
 }
 #[tauri::command]
 fn act(game: State<Game>, action: Action) -> Value {

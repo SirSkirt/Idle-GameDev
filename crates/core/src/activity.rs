@@ -20,10 +20,16 @@ fn begin(s: &mut State, kind: Kind, label: String, pose: Pose, duration: f64, en
     s.activity = Some(Activity { kind, label, pose, elapsed: 0.0, duration, energy });
 }
 
-/// Move the running activity forward. Rates are constant, so one big step equals many small ones.
+/// Let time pass, doing whatever the character is doing (maybe nothing). Rates are constant, so one
+/// big step equals many small ones.
 pub fn step(s: &mut State, minutes: f64) {
-    let Some(a) = s.activity.as_mut() else { return };
     let hours = minutes / 60.0;
+    let Some(a) = s.activity.as_mut() else {
+        s.t += minutes;
+        s.hunger = clamp100(s.hunger + HUNGER_PER_HOUR_AWAKE * hours);
+        s.crash_risk = clamp100(s.crash_risk - CRASH_DECAY_PER_HOUR_AWAKE * hours);
+        return;
+    };
     a.elapsed += minutes;
     let (hunger, decay) = if a.kind.asleep() {
         (HUNGER_PER_HOUR_ASLEEP, CRASH_DECAY_PER_HOUR_ASLEEP)
@@ -51,7 +57,9 @@ pub fn step(s: &mut State, minutes: f64) {
     }
 }
 
-pub fn finish(s: &mut State) {
+/// `auto`: the character decided to do this by themselves while the player was away.
+pub fn finish(s: &mut State, auto: bool) {
+    let everyday = if auto { Tone::Routine } else { Tone::Info };
     // Taken first, because finishing can start something new (a junk-food crash).
     let Some(a) = s.activity.take() else { return };
     match a.kind {
@@ -59,11 +67,13 @@ pub fn finish(s: &mut State) {
             if let Some(c) = s.day.chores.iter_mut().find(|c| c.id == id) {
                 c.done = true;
             }
-            log(s, Tone::Info, id.def().done);
+            s.day.auto_chores |= auto;
+            log(s, everyday, id.def().done);
             if !s.day.chores_paid && s.day.chores.iter().all(|c| c.done) {
                 s.day.chores_paid = true;
-                s.money += CHORES_REWARD;
-                log(s, Tone::Good, format!("Every chore done! Earned ${CHORES_REWARD}."));
+                let reward = s.day.chores_reward();
+                s.money += reward;
+                log(s, if auto { everyday } else { Tone::Good }, format!("Every chore done! Earned ${reward}."));
             }
         }
         Kind::Job { neighbor, pay } => {
@@ -79,12 +89,12 @@ pub fn finish(s: &mut State) {
             if let Some(d) = f.drop {
                 s.effects.push(PendingDrop { at: s.t + d.after, energy: d.energy, name: d.name.into() });
             }
-            log(s, Tone::Info, format!("Finished: {}.", f.name.to_lowercase()));
+            log(s, everyday, format!("Finished: {}.", f.name.to_lowercase()));
             if s.crash_risk >= CRASH_LIMIT {
                 crash(s);
             }
         }
-        Kind::Rest => log(s, Tone::Info, "Finished resting."),
+        Kind::Rest => log(s, everyday, "Finished resting."),
         Kind::Sleep { crash } => {
             if crash {
                 s.hunger = clamp100(s.hunger + CRASH_EXTRA_HUNGER);
@@ -196,6 +206,20 @@ pub fn go_to_bed(s: &mut State) -> Outcome {
     let gain = (f.target - s.energy).max(0.0);
     begin(s, Kind::Sleep { crash: false }, "Sleeping".into(), Pose::Sleep, f.wake - s.t, gain);
     Ok(())
+}
+
+/// What the character does by themselves while the player is away: free food, chores and sleep.
+/// Never spends money, eats junk, takes jobs or starts development. May decide to do nothing.
+pub fn fend_for_yourself(s: &mut State) {
+    if s.t >= s.today_at(AUTO_BED_AT) {
+        let _ = go_to_bed(s);
+    } else if s.hunger >= AUTO_EAT_AT {
+        let _ = eat(s, FoodId::Oatmeal);
+    } else if let Some(id) = s.day.chores.iter().find(|c| !c.done).map(|c| c.id) {
+        if start_chore(s, id).is_err() {
+            let _ = rest(s);
+        }
+    }
 }
 
 fn crash(s: &mut State) {

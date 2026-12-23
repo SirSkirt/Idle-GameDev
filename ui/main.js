@@ -19,7 +19,7 @@ function toast(text, tone = 'info') {
 function show(view) {
   const newest = view.log.at(-1)?.id ?? 0;
   // Skip what the player just did themselves (ownFrom), and what the away summary already lists.
-  if (lastLog !== null && !view.away.length) view.log.filter((l) => l.id > lastLog && !(l.id > view.ownFrom)).forEach((l) => toast(l.text, l.tone));
+  if (lastLog !== null && !view.away) view.log.filter((l) => l.id > lastLog && !(l.id > view.ownFrom)).forEach((l) => toast(l.text, l.tone));
   lastLog = newest;
   if (view.error) toast(view.error, 'bad');
   ui.view = view;
@@ -55,11 +55,14 @@ const game = {
 };
 addEventListener('popstate', () => { backTrap = false; ui.sheet = null; draw(); });
 
+// Reading a menu stops the clock, unless the character is busy (Rust decides).
+const tick = () => send('tick', { paused: !!(ui.sheet || ui.view?.away) });
+
 async function loop() {
-  if (!document.hidden) await send('tick');
+  if (!document.hidden) await tick();
   setTimeout(loop, TICK_MS);
 }
 // Come back to an up-to-date screen without waiting for the next tick.
-document.addEventListener('visibilitychange', () => { if (!document.hidden) send('tick'); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 if (/Android/.test(navigator.userAgent)) document.documentElement.classList.add('android');
 loop();

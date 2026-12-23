@@ -20,7 +20,7 @@ const Vitals = ({ v }) => html`<section class="vitals">
 
 const Now = ({ v, game }) => {
   const a = v.activity;
-  if (!a) return html`<section class="now"><h1>${v.pastMidnight ? 'It’s past midnight. Go to bed.' : 'What next?'}</h1><p>Time stands still until you pick something to do.</p></section>`;
+  if (!a) return html`<section class="now"><h1>${v.pastMidnight ? 'It’s past midnight. Go to bed.' : 'What next?'}</h1><p>${v.pastMidnight ? 'You’ll nod off at 2 AM.' : 'The day goes on while you decide. Opening a menu pauses it.'}</p></section>`;
   return html`<section class="now">
     <h1>${a.label}</h1>
     <div class="track" role="progressbar" aria-valuenow=${Math.round(a.progress * 100)} aria-label=${a.label}><i style=${{ width: `${a.progress * 100}%` }}></i></div>
@@ -62,8 +62,9 @@ const Actions = ({ v, game }) => {
 };
 
 const Away = ({ v, game }) => html`<${Sheet} title="While you were away" onClose=${game.dismissAway}>
-  <ul class="events">${v.away.map((l) => html`<li key=${l.id} class=${l.tone}>${l.text}</li>`)}</ul>
-  <p>${v.activity ? `Right now: ${v.activity.label[0].toLowerCase()}${v.activity.label.slice(1)}.` : `It’s ${v.clock} and you’re free. Time waited for you.`}</p>
+  <p><b>${v.away.passed}</b> went by. It’s day ${v.day}, ${v.clock}.</p>
+  ${v.away.lines.length > 0 && html`<ul class="events">${v.away.lines.map((l) => html`<li key=${l.id} class=${l.tone}>${l.text}</li>`)}</ul>`}
+  <p>${v.activity ? `Right now: ${v.activity.label[0].toLowerCase()}${v.activity.label.slice(1)}.` : 'You’re free. The clock starts again when you close this.'}</p>
   <${Btn} onClick=${game.dismissAway}>Got it<//>
 <//>`;
 
@@ -84,7 +85,7 @@ export const App = ({ ui, game }) => {
       <${Goal} v=${v} />
     </div>
     ${Menu && html`<${Menu} v=${v} game=${game} />`}
-    ${v.away.length > 0 && html`<${Away} v=${v} game=${game} />`}
+    ${v.away && html`<${Away} v=${v} game=${game} />`}
     <div class="toasts" role="status">${ui.toasts.map((t) => html`<p key=${t.id} class=${t.tone}>${t.text}</p>`)}</div>
   </main>`;
 };

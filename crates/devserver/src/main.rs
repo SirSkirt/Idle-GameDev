@@ -78,7 +78,7 @@ fn handle(mut stream: TcpStream, session: &mut Session, ui: &Path) -> std::io::R
 fn call(session: &mut Session, name: &str, args: &Value) -> Result<Value, String> {
     let now = now_ms();
     Ok(match name {
-        "tick" => session.tick(now),
+        "tick" => session.tick(now, args["paused"] == true),
         "act" => session.act(serde_json::from_value(args["action"].clone()).map_err(|e| e.to_string())?, now),
         "dismiss_away" => session.dismiss_away(),
         "export_save" => Value::String(session.export()),
@@ -86,7 +86,7 @@ fn call(session: &mut Session, name: &str, args: &Value) -> Result<Value, String
         "reset_game" => session.reset(now),
         "skip" => {
             session.pretend_elapsed(args["seconds"].as_f64().unwrap_or(0.0));
-            session.tick(now)
+            session.tick(now, false)
         }
         _ => return Err("Unknown command".into()),
     })

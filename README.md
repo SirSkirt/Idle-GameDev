@@ -48,9 +48,11 @@ The UI sends an action such as `{ "type": "startChore", "chore": "dishes" }` and
 
 ## Design decisions
 
-- **Time only passes during an activity.** Away for eight hours, you come back to a finished activity, not three weeks of hunger. Live play and catching up use the same code.
-- **One second is one game minute.** Sleep runs 8 times faster.
-- **Going to bed ends the day**, at any hour. You wake at 7 AM, or six hours later if you were up late. After midnight you can only eat or sleep.
+- **The clock runs while the game is open**, even when you're idle. Menus pause it unless you're busy. One second is one game minute, and sleep runs 8 times faster.
+- **Away from the game**, whatever you started finishes at normal speed. Then one real hour is 4 game hours, for up to 2 game days. The character does chores, eats oatmeal and sleeps, but never spends money, takes jobs or starts development.
+- **Chore pay still needs the whole list done.** If any chore that day was done automatically, the day pays $10 instead of $20.
+- **Promises wait while you're away.** Overdue ones get a new deadline when you come back.
+- **Going to bed ends the day**, at any hour. You wake at 7 AM, or six hours later if you were up late. After midnight you can only eat or sleep, and you nod off at 2 AM.
 - **Stopping early keeps your progress** and only costs the energy used. You can't stop jobs, meals or sleep.
 - **Junk-food crashes aren't random.** The risk is on screen, and the kitchen warns you before the bite that does it.
 - **You can't get stuck.** Oatmeal, resting and sleep are always free.
@@ -59,13 +61,12 @@ The UI sends an action such as `{ "type": "startChore", "chore": "dishes" }` and
 - **No wrong game designs.** Each choice says what it does. Quality has diminishing returns and a ceiling that rises with developer level.
 - **Experience** comes from hours worked (10 XP each) and, more so, from releasing games: up to 100, 200 or 350 XP by scope, times the score out of 100.
 - **Every bug costs points:** 2.5 each for the first 14, then half a point each, with no maximum.
-- **Fame is gradual.** Each point of popularity brings about 2 more people to a launch.
+- **Money follows fame.** Opening day depends on popularity, recent scores and reputation, because nobody has played the game yet. For the rest of the week, the game's own score decides how fast sales fade.
 
 ## Placeholders
 
 - All art and animation. There's no sound.
 - Neighbors only want their lawns mown.
-- Sales arrive all at once on release day.
 - Projects are always private. The announcement field exists but does nothing yet.
 
 What comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -74,7 +75,6 @@ What comes next is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 - Projects are a list, and work is done by a `Worker` with their own speed and skill ceiling. Employees can be more workers.
 - Salaries, rent and release dates can be added as events in `engine.rs`.
-- Open question: teams should probably keep working while the player is idle, so the "time only passes during an activity" rule will need a rethink then.
 
 ## Dev signing key
 

@@ -6,8 +6,8 @@ import { Computer } from './computer.js';
 const Busy = ({ v }) => v.activity && html`<${Notice}>You’re busy: ${v.activity.label[0].toLowerCase()}${v.activity.label.slice(1)}. Have a look around, but you can’t start anything else yet.<//>`;
 
 const Chores = ({ v, game }) => html`<${Sheet} title="Today’s chores" onClose=${() => game.open(null)}>
-  ${v.chores.paid ? html`<${Notice} tone="good">All done. You earned today’s $${v.chores.reward}.<//>`
-    : html`<${Notice}><b>Complete every chore before bed to earn today’s reward: $${v.chores.reward}.</b> Go to bed early and you get nothing for the day.<//>`}
+  ${v.chores.paid ? html`<${Notice} tone="good">All done. You earned today’s $${v.chores.reward}.${v.chores.automatic ? ' It’s half pay, because some got done without you.' : ''}<//>`
+    : html`<${Notice}><b>Complete every chore before bed to earn today’s reward: $${v.chores.reward}.</b> Go to bed early and you get nothing for the day.${v.chores.automatic ? ` It’s usually $${v.chores.fullReward}, but some got done without you.` : ''}<//>`}
   <${Busy} v=${v} />
   <ul class="rows">${v.chores.list.map((c) => html`<li key=${c.id} class=${c.done ? 'done' : ''}>
     <div><b>${c.name}</b><p>${c.done ? 'Done' : `${c.time}${c.partial ? ' left' : ''}, −${c.cost} energy`}</p>
@@ -60,7 +60,7 @@ const Offer = ({ c, v, game }) => html`<article class="offer">
 const Phone = ({ v, game }) => {
   const { goodwill, goodwillMax } = v.phone, offers = v.phone.calls.filter((c) => c.status !== 'ringing');
   return html`<${Sheet} title="Phone" onClose=${() => game.open(null)}>
-    ${offers.length ? offers.map((c) => html`<${Offer} key=${c.id} c=${c} v=${v} game=${game} />`) : html`<p>No messages. Neighbors usually call in the morning or early afternoon, while you’re at home doing something.</p>`}
+    ${offers.length ? offers.map((c) => html`<${Offer} key=${c.id} c=${c} v=${v} game=${game} />`) : html`<p>No messages. Neighbors usually call in the morning or early afternoon, while you’re at home.</p>`}
     <h3>Neighbors’ trust: ${goodwill} of ${goodwillMax}</h3>
     <p>Saying no is always fine. Breaking a promise costs 1 trust, and finishing a job earns 1 back. Below 2, nobody accepts “later”. At 0, they call less.</p>
   <//>`;
@@ -78,7 +78,8 @@ const Settings = ({ v, game }) => {
     <div class="choice c3">${v.speeds.map((s) => html`<button key=${s} aria-pressed=${s === v.speed} onClick=${() => game.act('setSpeed', { speed: s })}><b>${SPEED_NAMES[s] ?? 'Speed'}</b><span>${s}×</span></button>`)}</div>
     <p>At normal speed, one second is one minute in the game, and sleep goes 8 times faster. The other speeds are there for testing.</p>
     <h3>How time works</h3>
-    <p>Time only passes while you’re doing something. Close the game whenever you like: whatever you started finishes, then the world waits for you.</p>
+    <p>The clock runs while the game is open, even if you’re idle. Menus pause it, unless you’re busy with something.</p>
+    <p>When you close the game, whatever you started finishes at normal speed. After that, one real hour is 4 game hours, for up to 2 game days. You’ll do chores for half pay, eat oatmeal and sleep by yourself, but never spend money, take jobs or start development. Promises to neighbors wait for you.</p>
     <h3>Your save</h3>
     <p>The game saves by itself on this device. Uninstalling deletes it, so copy it first if you want to keep it.</p>
     <${Btn} kind="quiet" onClick=${copy}>Copy save<//>${copied && html`<p class="hint">${copied}</p>`}

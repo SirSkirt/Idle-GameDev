@@ -162,26 +162,77 @@ pub fn evaluate(p: &Project) -> (f64, f64) {
     let penalty = (bugs.min(MANY_BUGS) * BUG_PENALTY + (bugs - MANY_BUGS).max(0.0) * BUG_PENALTY_BEYOND) * genre.bug_forgiveness;
     (clamp100(sum / total - penalty), penalty)
 }
-/// About how many people would look at a new game: some always do, and popularity adds to them.
+/// About how many people would look at a new game.
 pub fn audience(s: &State) -> f64 {
     BASE_AUDIENCE + s.popularity as f64 * AUDIENCE_PER_POPULARITY
 }
-/// What reputation does to sales, where 1.0 is no change.
+/// Average score of the most recent releases, if there are any.
+pub fn recent_average(s: &State) -> Option<f64> {
+    let scores: Vec<f64> = s.projects.iter().filter_map(|p| p.release.as_ref()).rev().take(RECORD_GAMES).map(|r| r.score as f64).collect();
+    (!scores.is_empty()).then(|| scores.iter().sum::<f64>() / scores.len() as f64)
+}
+/// How past games and reputation change sales: (track record, reputation). 0.1 means +10%.
+pub fn trust_parts(s: &State) -> (f64, f64) {
+    let games = s.projects.iter().filter(|p| p.release.is_some()).count().min(RECORD_GAMES) as f64;
+    let record = recent_average(s).map_or(0.0, |average| {
+        let believed = (average * games + RECORD_AVERAGE * RECORD_DOUBT) / (games + RECORD_DOUBT);
+        (believed - RECORD_AVERAGE) / RECORD_AVERAGE * RECORD_WEIGHT
+    });
+    (record, s.reputation as f64 / 100.0 * REPUTATION_WEIGHT)
+}
 pub fn trust(s: &State) -> f64 {
-    1.0 + s.reputation as f64 / REPUTATION_DIVISOR
+    let (record, reputation) = trust_parts(s);
+    (1.0 + record + reputation).clamp(TRUST_LIMITS.0, TRUST_LIMITS.1)
 }
 /// XP for putting a game out. Finished, well-made games teach the most.
 pub fn release_xp(scope: ScopeId, score: f64) -> i64 {
     (scope.def().release_xp * score / 100.0).round() as i64
 }
-fn expected_sales(s: &State, p: &Project) -> f64 {
-    let quality = (evaluate(p).0 / 50.0).powi(2);
-    audience(s) * quality * p.scope.def().reach * p.genre.def().reach * trust(s)
+/// Copies sold on each day of launch week. Opening day depends on who knows and trusts you, because
+/// nobody has played it yet. After that, the game's own quality decides how fast sales fade.
+fn expected_sales(s: &State, p: &Project) -> Vec<f64> {
+    let opening = audience(s) * trust(s) * p.scope.def().reach * p.genre.def().reach * OPENING_SHARE;
+    let keeps = WORD_OF_MOUTH.0 + (WORD_OF_MOUTH.1 - WORD_OF_MOUTH.0) * evaluate(p).0 / 100.0;
+    (0..SALES_DAYS).map(|day| opening * keeps.powi(day as i32)).collect()
 }
-/// The honest (low, high) range of launch money.
-pub fn forecast_release(s: &State, p: &Project) -> (i64, i64) {
-    let (sales, price) = (expected_sales(s, p), p.scope.def().price);
-    ((sales * (1.0 - LUCK)).floor() as i64 * price, (sales * (1.0 + LUCK)).ceil() as i64 * price)
+pub struct ReleaseForecast {
+    /// Copies on opening day.
+    pub opening: i64,
+    /// The honest range of money for the whole week.
+    pub low: i64,
+    pub high: i64,
+}
+pub fn forecast_release(s: &State, p: &Project) -> ReleaseForecast {
+    let (days, price) = (expected_sales(s, p), p.scope.def().price);
+    let week: f64 = days.iter().sum();
+    ReleaseForecast {
+        opening: days[0].round() as i64,
+        low: (week * (1.0 - LUCK)).floor() as i64 * price,
+        high: (week * (1.0 + LUCK)).ceil() as i64 * price,
+    }
+}
+
+/// (copies, money) across every game so far.
+pub fn total_sales(s: &State) -> (i64, i64) {
+    s.projects.iter().filter_map(|p| p.release.as_ref()).fold((0, 0), |(n, m), r| (n + r.sales, m + r.money))
+}
+/// One more day of launch week for the project at this index.
+pub fn sell_for_a_day(s: &mut State, index: usize) {
+    let p = &mut s.projects[index];
+    let price = p.scope.def().price;
+    let Some(r) = p.release.as_mut().filter(|r| !r.coming_sales.is_empty()) else { return };
+    let copies = r.coming_sales.remove(0);
+    r.next_sales_at += DAY;
+    r.sales += copies;
+    r.money += copies * price;
+    s.money += copies * price;
+    let over = r.coming_sales.is_empty();
+    let ending = if over { " That’s the end of its launch week." } else { "" };
+    if copies == 0 && !over {
+        return;
+    }
+    let text = format!("“{}” sold {copies} more. +${}.{ending}", p.name, copies * price);
+    log(s, Tone::Routine, text);
 }
 
 pub fn release(s: &mut State, id: u32) -> Outcome {
@@ -189,10 +240,23 @@ pub fn release(s: &mut State, id: u32) -> Outcome {
     check_release(s, &p)?;
     let (score, penalty) = evaluate(&p);
     let luck = 1.0 - LUCK + random(s) * 2.0 * LUCK;
-    let sales = (expected_sales(s, &p) * luck).round();
-    let money = sales as i64 * p.scope.def().price;
-    let popularity = if score < 25.0 { -s.popularity.min(2) } else { ((sales.sqrt() * score / 100.0).round() as i64).max(1) };
-    let reputation = (s.reputation + ((score - 45.0) / 4.0).round() as i64).clamp(-100, 100) - s.reputation;
+    // Round the running total instead of each day, so small sales don't vanish.
+    let (mut exact, mut counted, mut days) = (0.0, 0, vec![]);
+    for copies in expected_sales(s, &p) {
+        exact += copies * luck;
+        days.push(exact.round() as i64 - counted);
+        counted = exact.round() as i64;
+    }
+    let sales = days.remove(0);
+    let money = sales * p.scope.def().price;
+    let popularity = if score < BAD_SCORE {
+        -((s.popularity as f64 * BAD_GAME_POPULARITY_LOSS).ceil() as i64)
+    } else {
+        (((counted as f64).sqrt() * (score - 30.0) / 60.0).round() as i64).max(1)
+    };
+    // Losing trust is quicker than earning it.
+    let change = (score - 45.0) / if score < 45.0 { 3.0 } else { 4.0 };
+    let reputation = (s.reputation + change.round() as i64).clamp(-100, 100) - s.reputation;
     let xp = release_xp(p.scope, score);
     s.money += money;
     s.popularity += popularity;
@@ -201,8 +265,10 @@ pub fn release(s: &mut State, id: u32) -> Outcome {
         day: s.day.number,
         score: score.round() as i64,
         bug_penalty: penalty.round() as i64,
-        sales: sales as i64,
+        sales,
         money,
+        coming_sales: days,
+        next_sales_at: s.t + DAY,
         popularity,
         reputation,
         xp,
@@ -214,7 +280,7 @@ pub fn release(s: &mut State, id: u32) -> Outcome {
     if s.current_project == Some(id) {
         s.current_project = None;
     }
-    log(s, Tone::Good, format!("Released “{}”! {sales} sales, ${money}.", p.name));
+    log(s, Tone::Good, format!("Released “{}”! Opening day: {sales} sales, ${money}.", p.name));
     gain_xp(s, xp as f64);
     Ok(())
 }

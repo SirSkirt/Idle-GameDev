@@ -26,14 +26,14 @@ pub fn place_call(s: &mut State) {
 }
 
 /// Calls nobody dealt with become voicemails: when one rings out, or when the player leaves the app.
-pub fn send_to_voicemail(s: &mut State) {
+pub fn send_to_voicemail(s: &mut State, tone: Tone) {
     let mut from = vec![];
     for c in s.calls.iter_mut().filter(|c| c.status != CallStatus::Voicemail) {
         c.status = CallStatus::Voicemail;
         from.push(c.neighbor.name());
     }
     for name in from {
-        log(s, Tone::Info, format!("{name} left you a voicemail."));
+        log(s, tone, format!("{name} left you a voicemail."));
     }
 }
 
@@ -86,6 +86,21 @@ pub fn start_promised(s: &mut State, id: u32) -> Outcome {
     activity::start_job(s, c.job, c.neighbor)?;
     s.commitments.retain(|c| c.id != id);
     Ok(())
+}
+/// Neighbors don't hold it against you that the app was closed: overdue promises get more time.
+pub fn extend_overdue(s: &mut State) {
+    let day = if s.t < s.today_at(12.0 * 60.0) { 0.0 } else { DAY };
+    let fresh = s.today_at(day + LATER_DEADLINE_AT);
+    let now = s.t;
+    let mut waiting = vec![];
+    for c in s.commitments.iter_mut().filter(|c| c.deadline <= now + 60.0) {
+        c.deadline = fresh;
+        waiting.push(c.neighbor.name());
+    }
+    for name in waiting {
+        let when = when(s, fresh);
+        log(s, Tone::Info, format!("{name} is still waiting for you. Start by {when}."));
+    }
 }
 pub fn break_promise(s: &mut State, id: u32) {
     let Some(i) = s.commitments.iter().position(|c| c.id == id) else { return };

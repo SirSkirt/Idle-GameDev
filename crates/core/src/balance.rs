@@ -14,6 +14,16 @@ pub const SPEEDS: [u32; 3] = [1, 5, 30];
 /// A gap this long (real seconds) between ticks means the player was away.
 pub const AWAY_SECONDS: f64 = 10.0;
 
+/// Once a started activity ends, a closed app passes this many game minutes per real second
+/// (4 game hours per real hour), for at most AWAY_MAX_MINUTES.
+pub const AWAY_RATE: f64 = 4.0 / 60.0;
+pub const AWAY_MAX_MINUTES: f64 = 2.0 * 24.0 * 60.0;
+/// While away, the character eats once this hungry and goes to bed at this time.
+pub const AUTO_EAT_AT: f64 = 60.0;
+pub const AUTO_BED_AT: f64 = 22.0 * 60.0;
+/// Left idle with the app open, they nod off at 2 AM.
+pub const NOD_OFF_AT: f64 = 26.0 * 60.0;
+
 pub const WAKE_AT: f64 = 7.0 * 60.0;
 pub const MIN_SLEEP: f64 = 6.0 * 60.0;
 pub const WAKE_ENERGY: f64 = 100.0;
@@ -40,6 +50,8 @@ pub const CRASH_RISK_AFTER: f64 = 40.0;
 
 pub const CHORES_PER_DAY: usize = 4;
 pub const CHORES_REWARD: i64 = 20;
+/// Pay for a day when some of the chores were done automatically.
+pub const CHORES_REWARD_AUTO: i64 = 10;
 
 pub const CALL_CHANCE: f64 = 0.7;
 pub const FIRST_CALL_AFTER: f64 = 35.0;
@@ -73,10 +85,26 @@ pub const MIN_TO_RELEASE: f64 = 15.0;
 /// Head start a premise gives its area.
 pub const PREMISE_BONUS: f64 = 8.0;
 
+/// Strangers who'd look at anyone's game, plus the people popularity brings.
 pub const BASE_AUDIENCE: f64 = 30.0;
-pub const AUDIENCE_PER_POPULARITY: f64 = 2.0;
-/// Each reputation point changes sales by one part in this many.
-pub const REPUTATION_DIVISOR: f64 = 150.0;
+pub const AUDIENCE_PER_POPULARITY: f64 = 1.5;
+/// Trust = 1 + track record + reputation, within these limits. It multiplies all sales.
+pub const TRUST_LIMITS: (f64, f64) = (0.3, 1.8);
+/// The track record is the average of this many recent scores...
+pub const RECORD_GAMES: usize = 5;
+/// ...mixed with this many imaginary average games, so one hit isn't a track record yet.
+pub const RECORD_DOUBT: f64 = 2.0;
+pub const RECORD_AVERAGE: f64 = 50.0;
+pub const RECORD_WEIGHT: f64 = 0.7;
+pub const REPUTATION_WEIGHT: f64 = 0.5;
+/// Share of the audience that buys on opening day, before anyone knows if it's good.
+pub const OPENING_SHARE: f64 = 0.25;
+pub const SALES_DAYS: usize = 7;
+/// Each day keeps this share of the day before: worst game, best game.
+pub const WORD_OF_MOUTH: (f64, f64) = (0.15, 0.95);
+/// Below this score a game costs you popularity.
+pub const BAD_SCORE: f64 = 40.0;
+pub const BAD_GAME_POPULARITY_LOSS: f64 = 0.06;
 /// Sales land within this share of the forecast.
 pub const LUCK: f64 = 0.08;
 /// Points lost per bug, up to `MANY_BUGS`. Each one after that costs less, but always something.

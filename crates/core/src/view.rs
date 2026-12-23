@@ -39,7 +39,9 @@ pub fn view(s: &State) -> Value {
             "crash": matches!(a.kind, Kind::Sleep { crash: true }),
         })),
         "chores": {
-            "reward": CHORES_REWARD,
+            "reward": s.day.chores_reward(),
+            "automatic": s.day.auto_chores,
+            "fullReward": CHORES_REWARD,
             "started": s.day.chores_started,
             "paid": s.day.chores_paid,
             "list": s.day.chores.iter().map(|c| chore(s, c)).collect::<Vec<_>>(),
@@ -141,6 +143,7 @@ fn computer(s: &State) -> Value {
             let (best, worst) = reviews::extremes(p);
             let mut v = json!({ "id": p.id, "name": p.name, "summary": summary(p), "strongest": best.name(), "weakest": worst.name(), "hours": p.hours.round(), "bugs": p.bugs.round(), "premise": p.genre.def().premises[p.premise], "genre": p.genre.def().name, "scope": p.scope.def().name, "focus": p.focus.def().name, "price": p.scope.def().price });
             v["result"] = json!(r);
+            v["daysLeft"] = json!(r.coming_sales.len());
             Some(v)
         }).collect::<Vec<_>>(),
     })
@@ -173,6 +176,9 @@ fn career(s: &State) -> Value {
         "best": out.iter().map(|r| r.score).max(),
         "audience": projects::audience(s).round(),
         "trust": ((projects::trust(s) - 1.0) * 100.0).round(),
+        "fromRecord": (projects::trust_parts(s).0 * 100.0).round(),
+        "fromReputation": (projects::trust_parts(s).1 * 100.0).round(),
+        "recentAverage": projects::recent_average(s).map(f64::round),
     })
 }
 fn summary(p: &Project) -> String {
@@ -180,7 +186,7 @@ fn summary(p: &Project) -> String {
 }
 fn project(s: &State, p: &Project) -> Value {
     let (score, penalty) = projects::evaluate(p);
-    let (low, high) = projects::forecast_release(s, p);
+    let launch = projects::forecast_release(s, p);
     json!({
         "id": p.id, "name": p.name, "summary": summary(p), "premise": p.genre.def().premises[p.premise],
         "bugs": p.bugs.round(), "hours": p.hours,
@@ -199,6 +205,6 @@ fn project(s: &State, p: &Project) -> Value {
             let cost = activity::dev_cost(s, m);
             json!({ "minutes": m, "time": duration(f64::from(m)), "cost": cost, "whyNot": why_not(activity::check_start(s, cost)) })
         }).collect::<Vec<_>>(),
-        "release": { "whyNot": why_not(projects::check_release(s, p)), "score": score.round(), "bugPenalty": penalty.round(), "low": low, "high": high },
+        "release": { "whyNot": why_not(projects::check_release(s, p)), "score": score.round(), "bugPenalty": penalty.round(), "opening": launch.opening, "days": SALES_DAYS, "low": launch.low, "high": launch.high },
     })
 }

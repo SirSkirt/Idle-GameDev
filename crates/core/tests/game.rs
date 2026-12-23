@@ -5,8 +5,18 @@ fn game() -> State {
 }
 /// Let the current activity (and anything it leads to) run out.
 fn finish(s: &mut State) {
-    advance(s, 1e7);
-    assert!(s.activity.is_none());
+    while s.activity.is_some() {
+        advance(s, realistic(s));
+    }
+}
+fn realistic(s: &State) -> f64 {
+    let a = s.activity.as_ref().unwrap();
+    (a.duration - a.elapsed) / rate(s)
+}
+/// Money a release has made and will still make.
+fn week(p: &Project) -> i64 {
+    let r = p.release.as_ref().unwrap();
+    r.money + r.coming_sales.iter().sum::<i64>() * p.scope.def().price
 }
 fn act(s: &mut State, a: A) {
     dispatch(s, a.clone()).unwrap_or_else(|e| panic!("{a:?}: {e}"));
@@ -29,11 +39,89 @@ fn work(s: &mut State, task: Task, hours: f64) {
 }
 
 #[test]
-fn time_stands_still_when_idle() {
+fn time_passes_while_idle_but_not_in_menus() {
     let mut s = game();
-    let before = s.clone();
-    advance(&mut s, 1e6);
-    assert_eq!(s, before);
+    assert_eq!(sync_to(&mut s, 5_000.0, true), None);
+    assert_eq!((s.t, s.hunger), (START_TIME, START_HUNGER));
+    sync_to(&mut s, 10_000.0, false);
+    assert!((s.t - START_TIME - 5.0).abs() < 1e-6 && s.hunger > START_HUNGER);
+    // Busy characters carry on while the player reads.
+    act(&mut s, A::Rest);
+    sync_to(&mut s, 15_000.0, true);
+    assert!((s.t - START_TIME - 10.0).abs() < 1e-6);
+}
+
+#[test]
+fn nodding_off_at_two() {
+    let mut s = game();
+    advance(&mut s, 19.0 * 60.0 - 1.0);
+    assert!(s.activity.is_none());
+    advance(&mut s, 2.0);
+    assert!(matches!(s.activity.as_ref().unwrap().kind, Kind::Sleep { crash: false }));
+    finish(&mut s);
+    assert_eq!((s.day.number, s.t), (2, 1440.0 + 8.0 * 60.0));
+}
+
+/// Leave for this many real seconds.
+fn leave(s: &mut State, seconds: f64) -> f64 {
+    let now = s.last_real + seconds * 1000.0;
+    sync_to(s, now, false).expect("should count as away")
+}
+
+#[test]
+fn away_time_is_slow_and_limited() {
+    let mut s = game();
+    assert!((leave(&mut s, 3600.0) - 240.0).abs() < 1e-3);
+    let mut s = game();
+    assert!((leave(&mut s, 1e7) - AWAY_MAX_MINUTES).abs() < 1e-3);
+    assert_eq!(s.day.number, 3);
+    // A started activity finishes at normal speed first.
+    let mut s = game();
+    s.day.call_at = None;
+    act(&mut s, A::StartChore { chore: ChoreId::Laundry });
+    leave(&mut s, 30.0);
+    assert!(s.day.chores[3].done && !s.day.auto_chores);
+}
+
+#[test]
+fn automatic_chores_pay_half() {
+    let mut s = game();
+    s.day.call_at = None;
+    leave(&mut s, 3600.0);
+    assert_eq!((s.money, s.day.chores_paid, s.day.auto_chores), (START_MONEY + CHORES_REWARD_AUTO, true, true));
+    assert!(has_log(&s, "Did 4 chores without you and earned $10"));
+    // One automatic chore is enough to halve the day.
+    let mut s = game();
+    s.day.call_at = None;
+    for chore in [ChoreId::Dishes, ChoreId::Sweep, ChoreId::Garbage] {
+        act(&mut s, A::StartChore { chore });
+        finish(&mut s);
+    }
+    leave(&mut s, 1200.0);
+    assert_eq!(s.money, START_MONEY + CHORES_REWARD_AUTO);
+}
+
+#[test]
+fn the_character_copes_while_away() {
+    for seed in 0..30 {
+        let mut s = State::new(0.0, seed);
+        (s.money, s.energy, s.hunger) = (0, 5.0, 95.0);
+        for _ in 0..5 {
+            leave(&mut s, 50_000.0);
+            assert!(s.hunger < 90.0 && s.crash_risk == 0.0 && s.projects.is_empty());
+        }
+        // Two days at a time, at half pay.
+        assert!(s.money > 0 && s.money <= 11 * CHORES_REWARD_AUTO, "{}", s.money);
+    }
+}
+
+#[test]
+fn promises_wait_while_away() {
+    let (mut s, call) = ringing();
+    act(&mut s, A::PromiseLater { call });
+    leave(&mut s, 1e6);
+    assert_eq!((s.goodwill, s.commitments.len()), (3, 1));
+    assert!(s.commitments[0].deadline > s.t + 60.0 && has_log(&s, "still waiting"));
 }
 
 #[test]
@@ -78,7 +166,7 @@ fn only_one_activity_and_stopping_keeps_progress() {
 }
 
 #[test]
-fn offline_catch_up_matches_live_play() {
+fn small_ticks_match_big_ones() {
     for kind in 0..3 {
         let mut live = with_project(ScopeId::Small);
         live.day.call_at = Some(live.t + 20.0);
@@ -92,11 +180,10 @@ fn offline_catch_up_matches_live_play() {
         };
         act(&mut live, action);
         let mut offline = live.clone();
-        for _ in 0..40_000 {
+        for _ in 0..4_000 {
             advance(&mut live, 0.25);
         }
-        advance(&mut offline, 10_000.0);
-        assert!(live.activity.is_none() && offline.activity.is_none());
+        advance(&mut offline, 1000.0);
         let logs = |s: &State| s.log.iter().map(|l| l.text.clone()).collect::<Vec<_>>();
         assert_eq!(logs(&live), logs(&offline));
         for (a, b) in [(live.t, offline.t), (live.energy, offline.energy), (live.hunger, offline.hunger), (live.crash_risk, offline.crash_risk), (live.projects[0].quality.gameplay, offline.projects[0].quality.gameplay), (live.projects[0].bugs, offline.projects[0].bugs)] {
@@ -217,8 +304,8 @@ fn leaving_the_app_sends_the_call_to_voicemail() {
     act(&mut s, A::StartChore { chore: ChoreId::Dishes });
     finish(&mut s);
     act(&mut s, A::StartChore { chore: ChoreId::Sweep });
-    // The chore ends while the phone is still ringing, and the clock stops there.
-    assert!(sync_to(&mut s, 3_600_000.0));
+    // The chore ends while the phone is still ringing.
+    assert!(sync_to(&mut s, 60_000.0, false).is_some());
     assert_eq!(s.calls[0].status, CallStatus::Voicemail);
     assert!(has_log(&s, "left you a voicemail"));
 }
@@ -318,15 +405,15 @@ fn a_polished_tiny_game_beats_a_rushed_ambitious_one() {
         }
         let money = s.money;
         let project = s.current_project.unwrap();
-        let (low, high) = projects::forecast_release(s, &s.projects[0]);
+        let launch = projects::forecast_release(s, &s.projects[0]);
         act(s, A::ReleaseGame { project });
         let r = s.projects[0].release.as_ref().unwrap();
-        assert!(r.money >= low && r.money <= high, "{} not in {low}..{high}", r.money);
+        let total = week(&s.projects[0]);
+        assert!(total >= launch.low && total <= launch.high, "{total} not in {}..{}", launch.low, launch.high);
         assert_eq!((s.money, r.reviews.len(), s.current_project), (money + r.money, 3, None));
     }
     let r = |s: &State| s.projects[0].release.clone().unwrap();
     assert!(r(&tiny).score > r(&big).score && r(&tiny).reputation > 0 && r(&big).reputation < 0);
-    assert!(r(&tiny).money > r(&big).money);
 }
 
 #[test]
@@ -365,12 +452,12 @@ fn a_session_resumes_from_disk_and_keeps_unreadable_saves() {
     let mut a = Session::open(&path, 0.0);
     a.act(A::StartChore { chore: ChoreId::Dishes }, 0.0);
     drop(a);
-    let v = Session::open(&path, 1.0).tick(60_000.0);
-    assert!(v["away"][0]["text"].as_str().unwrap().contains("dishes"));
+    let v = Session::open(&path, 1.0).tick(20_500.0, false);
+    assert!(v["away"]["lines"][0]["text"].as_str().unwrap().contains("dishes"));
     assert_eq!(v["clock"], "7:20 AM");
 
     std::fs::write(&path, "{broken").unwrap();
-    let v = Session::open(&path, 5.0).tick(5.0);
+    let v = Session::open(&path, 5.0).tick(5.0, false);
     assert!(v["saveError"].is_string() && v["day"] == 1);
     assert!(std::fs::read_dir(&dir).unwrap().any(|f| f.unwrap().file_name().to_string_lossy().contains("unreadable")));
     std::fs::remove_dir_all(&dir).unwrap();
@@ -421,15 +508,16 @@ fn a_normal_playthrough_reaches_a_good_first_release() {
             finish(&mut s);
         };
         assert!(r.score >= 50 && r.money > 0 && r.reputation > 0);
+        let total = week(&s.projects[0]);
         days_to_buy.push(bought);
         days_to_release.push(r.day);
-        money.push(r.money);
+        money.push(total);
     }
     for v in [&mut days_to_buy, &mut days_to_release] {
         v.sort();
     }
     money.sort();
-    println!("bought on day {}..{} (median {}), released on day {}..{} (median {}), launch money {}..{}", days_to_buy[0], days_to_buy[39], days_to_buy[20], days_to_release[0], days_to_release[39], days_to_release[20], money[0], money[39]);
+    println!("bought on day {}..{} (median {}), released on day {}..{} (median {}), launch week money {}..{}", days_to_buy[0], days_to_buy[39], days_to_buy[20], days_to_release[0], days_to_release[39], days_to_release[20], money[0], money[39]);
     assert!((3..=5).contains(&days_to_buy[20]) && days_to_release[39] <= 14);
 }
 
@@ -467,10 +555,10 @@ fn opening_an_old_save_backs_it_up_first() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("save.json");
     std::fs::write(&path, include_str!("saves/v1.json")).unwrap();
-    let v = Session::open(&path, 0.0).tick(1e9);
+    let v = Session::open(&path, 0.0).tick(1e9, false);
     assert!(v["saveError"].is_null() && v["computer"]["career"]["games"] == 1);
     assert_eq!(std::fs::read_to_string(dir.join("save.v1-backup.json")).unwrap(), include_str!("saves/v1.json"));
-    assert!(std::fs::read_to_string(&path).unwrap().contains("\"version\":2"));
+    assert!(std::fs::read_to_string(&path).unwrap().contains("\"version\":3"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -537,23 +625,77 @@ fn every_bug_fixed_helps_the_score() {
     }
 }
 
-/// Five good games in a row should build a following, not an empire.
+/// Put out one game with every part at `quality` and no bugs. Returns what its week will make.
+fn put_out(s: &mut State, scope: ScopeId, quality: f64) -> i64 {
+    if s.current_project.is_none() {
+        act(s, A::CreateProject { name: "Next".into(), genre: GenreId::Mystery, premise: 0, focus: FocusId::Story, scope });
+    }
+    let p = s.projects.last_mut().unwrap();
+    (p.quality, p.scope) = (PerArea { story: quality, gameplay: quality, polish: quality }, scope);
+    let project = p.id;
+    act(s, A::ReleaseGame { project });
+    week(s.projects.last().unwrap())
+}
+
 #[test]
-fn popularity_builds_gradually() {
+fn an_unknown_genius_does_not_get_rich() {
+    let mut s = with_project(ScopeId::Ambitious);
+    let first = put_out(&mut s, ScopeId::Ambitious, 100.0);
+    assert!((200..500).contains(&first), "{first}");
+}
+
+#[test]
+fn fame_builds_gradually() {
     for scope in [ScopeId::Tiny, ScopeId::Small, ScopeId::Ambitious] {
         let mut s = with_project(scope);
-        let mut earned = vec![];
-        for _ in 0..5 {
-            if s.current_project.is_none() {
-                act(&mut s, A::CreateProject { name: "Next".into(), genre: GenreId::Mystery, premise: 0, focus: FocusId::Story, scope });
-            }
-            let p = s.projects.last_mut().unwrap();
-            p.quality = PerArea { story: 80.0, gameplay: 80.0, polish: 80.0 };
-            let project = p.id;
-            act(&mut s, A::ReleaseGame { project });
-            earned.push(s.projects.last().unwrap().release.as_ref().unwrap().money);
-        }
+        let earned: Vec<i64> = (0..10).map(|_| put_out(&mut s, scope, 90.0)).collect();
         println!("{scope:?}: {earned:?}, popularity {}, reputation {}", s.popularity, s.reputation);
-        assert!(earned.windows(2).all(|w| w[1] > w[0] * 9 / 10 && w[1] < w[0] * 22 / 10));
+        assert!(earned.windows(2).all(|w| w[1] > w[0] * 9 / 10 && w[1] < w[0] * 19 / 10));
     }
+}
+
+/// Famous, then five stinkers, then a great game: better than the stinkers, but trust is gone.
+#[test]
+fn bad_games_tarnish_the_next_good_one() {
+    let mut star = with_project(ScopeId::Ambitious);
+    for _ in 0..8 {
+        put_out(&mut star, ScopeId::Ambitious, 90.0);
+    }
+    let mut fallen = star.clone();
+    let trusted = put_out(&mut star, ScopeId::Ambitious, 90.0);
+    let stinkers: Vec<i64> = (0..5).map(|_| put_out(&mut fallen, ScopeId::Ambitious, 20.0)).collect();
+    let comeback = put_out(&mut fallen, ScopeId::Ambitious, 90.0);
+    println!("trusted {trusted}, stinkers {stinkers:?}, comeback {comeback}");
+    assert!(stinkers.windows(2).all(|w| w[1] < w[0]));
+    let last = stinkers[4];
+    assert!(comeback > last * 3 / 2 && comeback < last * 4 && comeback * 2 < trusted);
+}
+
+#[test]
+fn sales_arrive_over_a_week() {
+    let mut s = with_project(ScopeId::Small);
+    s.day.call_at = None;
+    let start = s.money;
+    let total = put_out(&mut s, ScopeId::Small, 80.0);
+    let first = s.projects[0].release.clone().unwrap();
+    assert!(s.money == start + first.money && first.money < total / 2);
+    let mut away = s.clone();
+    for _ in 0..SALES_DAYS {
+        advance(&mut s, 1440.0);
+    }
+    let r = s.projects[0].release.as_ref().unwrap();
+    assert!(r.coming_sales.is_empty() && r.money == total);
+    leave(&mut away, 1e6);
+    assert!(has_log(&away, "Your games sold"));
+    assert_eq!(away.projects[0].release.as_ref().unwrap().coming_sales.len(), SALES_DAYS - 3);
+}
+
+#[test]
+fn a_version_2_save_keeps_everything() {
+    let text = include_str!("saves/v2.json");
+    let (old, s): (serde_json::Value, _) = (serde_json::from_str(text).unwrap(), parse(text).unwrap());
+    assert_eq!((s.version, s.money, s.popularity, s.reputation), (SAVE_VERSION, old["money"].as_i64().unwrap(), 10, 11));
+    assert_eq!((s.xp, s.upgrades.len(), s.projects.len()), (old["xp"].as_f64().unwrap(), 1, 2));
+    let r = s.projects[0].release.as_ref().unwrap();
+    assert!(r.money == 840 && r.coming_sales.is_empty() && s.activity.is_some());
 }

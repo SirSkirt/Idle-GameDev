@@ -47,7 +47,8 @@ const Project = ({ v, game }) => {
     <${Btn} disabled=${session.whyNot} onClick=${() => game.start('startDev', { task, minutes: session.minutes })}>Work on ${chosen.name.toLowerCase()} for ${session.time}<//>
     ${session.whyNot && html`<p class="why">${session.whyNot}</p>`}
     <section class="release"><h3>Release</h3>
-      ${p.release.whyNot ? html`<p>${p.release.whyNot}</p>` : html`<p>If you released it today, players would probably score it around <b>${p.release.score} out of 100</b>${p.release.bugPenalty ? ` (bugs cost it ${p.release.bugPenalty})` : ''} and you’d make about <b>$${p.release.low} to $${p.release.high}</b>.</p>
+      ${p.release.whyNot ? html`<p>${p.release.whyNot}</p>` : html`<p>If you released it today, players would probably score it around <b>${p.release.score} out of 100</b>${p.release.bugPenalty ? ` (bugs cost it ${p.release.bugPenalty})` : ''}, and you’d make about <b>$${p.release.low} to $${p.release.high}</b> over ${p.release.days} days, starting with around ${p.release.opening} sales on opening day.</p>
+        <p class="hint">Opening day depends on how known and trusted you are. After that, a good game keeps selling and a bad one doesn’t.</p>
         ${releasing ? html`<p>Once it’s out, you can’t improve it any more.</p><div class="pair"><${Btn} onClick=${() => game.act('releaseGame', { project: p.id })}>Release it now<//><${Btn} kind="quiet" onClick=${() => setReleasing(false)}>Keep working<//></div>`
           : html`<${Btn} kind="quiet" onClick=${() => setReleasing(true)}>Release “${p.name}”…<//>`}`}
     </section>`;
@@ -55,7 +56,8 @@ const Project = ({ v, game }) => {
 
 const Result = ({ g }) => { const r = g.result; return html`<article class="result">
   <h3 class="title">${g.name}</h3><p>${g.summary}. Released on day ${r.day}.</p>
-  <dl><div><dt>Score</dt><dd>${r.score}</dd></div><div><dt>Sales</dt><dd>${r.sales}</dd></div><div><dt>Earned</dt><dd>$${r.money}</dd></div><div><dt>Popularity</dt><dd>${signed(r.popularity)}</dd></div><div><dt>Reputation</dt><dd>${signed(r.reputation)}</dd></div><div><dt>Experience</dt><dd>+${r.xp}</dd></div></dl>
+  <dl><div><dt>Score</dt><dd>${r.score}</dd></div><div><dt>${g.daysLeft ? 'Sales so far' : 'Sales'}</dt><dd>${r.sales}</dd></div><div><dt>Earned</dt><dd>$${r.money}</dd></div><div><dt>Popularity</dt><dd>${signed(r.popularity)}</dd></div><div><dt>Reputation</dt><dd>${signed(r.reputation)}</dd></div><div><dt>Experience</dt><dd>+${r.xp}</dd></div></dl>
+  ${g.daysLeft > 0 && html`<p><b>More sales will come in over the next ${g.daysLeft} day${g.daysLeft > 1 ? 's' : ''}.</b></p>`}
   <${Reviews} g=${g} />
 </article>`; };
 
@@ -82,7 +84,8 @@ const You = ({ v }) => {
     <h3>Your name out there</h3>
     <dl><div><dt>Popularity</dt><dd>${v.popularity}</dd></div><div><dt>Reputation</dt><dd>${v.reputation}</dd></div></dl>
     <p>Popularity is how many people know you. About ${c.audience} would look at your next game.</p>
-    <p>Reputation is how much they trust you. It currently ${c.trust === 0 ? 'doesn’t change your sales' : `${c.trust > 0 ? 'adds' : 'removes'} ${Math.abs(c.trust)}% ${c.trust > 0 ? 'to' : 'from'} your sales`}.</p>`;
+    <p>Reputation is how much they trust you. People also judge you by the scores of your last few games${c.recentAverage == null ? ', once you have some' : ` (${c.recentAverage} on average)`}.</p>
+    <table><tbody>${[['Recent scores', c.fromRecord], ['Reputation', c.fromReputation], ['Your sales, all in all', c.trust]].map(([k, n]) => html`<tr key=${k}><th scope="row">${k}</th><td>${signed(n)}%</td></tr>`)}</tbody></table>`;
 };
 
 const History = ({ v }) => {
@@ -90,7 +93,7 @@ const History = ({ v }) => {
   if (!games.length) return html`<p>Nothing here yet. Every game you release gets a page, good or bad.</p>`;
   return html`<dl><div><dt>Games</dt><dd>${c.games}</dd></div><div><dt>Total sales</dt><dd>${c.sales}</dd></div><div><dt>Total earned</dt><dd>$${c.money}</dd></div><div><dt>Best score</dt><dd>${c.best}</dd></div></dl>
     ${games.map((g) => { const r = g.result, on = open === g.id; return html`<article class="record" key=${g.id}>
-      <button aria-expanded=${on} onClick=${() => setOpen(on ? null : g.id)}><span class="score">${r.score}</span><span><b>${g.name}</b>${g.scope} ${g.genre.toLowerCase()}, day ${r.day}. $${r.money}</span><i>${on ? 'Hide' : 'Details'}</i></button>
+      <button aria-expanded=${on} onClick=${() => setOpen(on ? null : g.id)}><span class="score">${r.score}</span><span><b>${g.name}</b>${g.scope} ${g.genre.toLowerCase()}, day ${r.day}. $${r.money}${g.daysLeft ? ' so far, still selling' : ''}</span><i>${on ? 'Hide' : 'Details'}</i></button>
       ${on && html`<div class="result"><table><tbody>
         ${[['Genre', g.genre], ['Premise', g.premise], ['Focus', g.focus], ['Scope', g.scope], ['Work put in', `${g.hours}h`], ['Released', `Day ${r.day}`], ['Sales', `${r.sales} at $${g.price}`], ['Earned', `$${r.money}`], ['Popularity', signed(r.popularity)], ['Reputation', signed(r.reputation)], ['Experience', `+${r.xp} XP`], ['Bugs left in', g.bugs]].map(([k, x]) => html`<tr key=${k}><th scope="row">${k}</th><td>${x}</td></tr>`)}
       </tbody></table><${Reviews} g=${g} /></div>`}

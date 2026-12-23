@@ -3,7 +3,7 @@
 use crate::{balance::*, content::*, util::*};
 use serde::{Deserialize, Serialize};
 
-pub const SAVE_VERSION: u32 = 2;
+pub const SAVE_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct State {
@@ -43,6 +43,8 @@ pub struct Day {
     pub chores: Vec<ChoreEntry>,
     pub chores_started: bool,
     pub chores_paid: bool,
+    /// Some of today's chores were done automatically while the player was away.
+    pub auto_chores: bool,
     pub call_at: Option<f64>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -136,8 +138,12 @@ pub struct Release {
     pub day: u32,
     pub score: i64,
     pub bug_penalty: i64,
+    /// Sold and earned so far.
     pub sales: i64,
     pub money: i64,
+    /// Copies that will sell on each coming day, settled at launch.
+    pub coming_sales: Vec<i64>,
+    pub next_sales_at: f64,
     pub popularity: i64,
     pub reputation: i64,
     pub xp: i64,
@@ -152,7 +158,13 @@ pub struct Review {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum Tone { Info, Good, Bad }
+pub enum Tone {
+    Info,
+    Good,
+    Bad,
+    /// Everyday life. Left out of the "while you were away" list.
+    Routine,
+}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LogEntry {
     pub id: u32,
@@ -213,7 +225,13 @@ pub fn hunger_level(hunger: f64) -> (&'static str, f64) {
 
 fn new_day(number: u32, chores: Vec<ChoreId>, call_at: Option<f64>) -> Day {
     let chores = chores.into_iter().map(|id| ChoreEntry { id, progress: 0.0, done: false }).collect();
-    Day { number, chores, chores_started: false, chores_paid: false, call_at }
+    Day { number, chores, chores_started: false, chores_paid: false, auto_chores: false, call_at }
+}
+
+impl Day {
+    pub fn chores_reward(&self) -> i64 {
+        if self.auto_chores { CHORES_REWARD_AUTO } else { CHORES_REWARD }
+    }
 }
 
 /// Waking up: a fresh chores list and a new phone schedule.
@@ -229,5 +247,5 @@ pub fn start_next_day(s: &mut State) {
     let call_at = (roll < chance).then(|| s.t + CALL_WINDOW.0 + moment * (CALL_WINDOW.1 - CALL_WINDOW.0));
     s.day = new_day((s.t / DAY) as u32 + 1, chores, call_at);
     let n = s.day.number;
-    log(s, Tone::Info, format!("Woke up. It’s day {n}."));
+    log(s, Tone::Routine, format!("Woke up. It’s day {n}."));
 }

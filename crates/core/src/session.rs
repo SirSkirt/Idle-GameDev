@@ -1,6 +1,6 @@
 //! A running game plus its save file. Both the Tauri app and the dev server use this.
 
-use crate::{balance::*, content::ScopeId, dispatch, engine, projects, state::*, util::lower_first, view, Action};
+use crate::{balance::*, content::ScopeId, dispatch, engine, projects, state::*, util::{duration, lower_first}, view, Action};
 use serde_json::{json, Value};
 use std::{
     fs, io,
@@ -16,6 +16,9 @@ pub struct Session {
     save_error: Option<String>,
     /// "While you were away" lines, until the player dismisses them.
     away: Vec<LogEntry>,
+    away_minutes: f64,
+    /// The UI has a menu open.
+    paused: bool,
 }
 
 impl Session {
@@ -40,11 +43,12 @@ impl Session {
             }
             Err(_) => fresh(now_ms),
         };
-        Session { state, path, saved_at: 0.0, save_error, away: vec![] }
+        Session { state, path, saved_at: 0.0, save_error, away: vec![], away_minutes: 0.0, paused: false }
     }
 
     /// Catch up to now and return what the UI should draw.
-    pub fn tick(&mut self, now_ms: f64) -> Value {
+    pub fn tick(&mut self, now_ms: f64, paused: bool) -> Value {
+        self.paused = paused;
         self.sync(now_ms);
         if (now_ms - self.saved_at).abs() >= SAVE_EVERY_MS {
             self.save(now_ms);
@@ -64,7 +68,7 @@ impl Session {
     }
 
     pub fn dismiss_away(&mut self) -> Value {
-        self.away.clear();
+        self.forget_away();
         self.view(None)
     }
     pub fn export(&self) -> String {
@@ -90,7 +94,7 @@ impl Session {
 
     fn replace(&mut self, state: State, now_ms: f64) {
         self.state = state;
-        self.away.clear();
+        self.forget_away();
         self.save_error = None;
         self.save(now_ms);
     }
@@ -99,9 +103,14 @@ impl Session {
     }
     fn sync(&mut self, now_ms: f64) {
         let seen = self.last_log();
-        if engine::sync_to(&mut self.state, now_ms) {
-            self.away.extend(self.state.log.iter().filter(|l| l.id > seen).cloned());
+        if let Some(minutes) = engine::sync_to(&mut self.state, now_ms, self.paused) {
+            self.away_minutes += minutes;
+            self.away.extend(self.state.log.iter().filter(|l| l.id > seen && l.tone != Tone::Routine).cloned());
         }
+    }
+    fn forget_away(&mut self) {
+        self.away.clear();
+        self.away_minutes = 0.0;
     }
     fn save(&mut self, now_ms: f64) {
         self.saved_at = now_ms;
@@ -113,7 +122,9 @@ impl Session {
     fn view(&self, error: Option<String>) -> Value {
         let mut v = view::view(&self.state);
         v["error"] = json!(error);
-        v["away"] = json!(self.away);
+        // Worth a summary if something happened, or if a good part of a day went by.
+        let show = !self.away.is_empty() || self.away_minutes >= 60.0;
+        v["away"] = if show { json!({ "passed": duration(self.away_minutes), "lines": self.away }) } else { Value::Null };
         v["saveError"] = json!(self.save_error);
         v
     }
@@ -161,6 +172,18 @@ fn upgrade_v1(json: &mut Value) {
     json["version"] = json!(2);
 }
 
+/// v2 -> v3: sales are spread over a week. Games already out have sold all their copies.
+fn upgrade_v2(json: &mut Value) {
+    json["day"]["auto_chores"] = json!(false);
+    for p in json["projects"].as_array_mut().into_iter().flatten() {
+        if p["release"].is_object() {
+            p["release"]["coming_sales"] = json!([]);
+            p["release"]["next_sales_at"] = json!(0.0);
+        }
+    }
+    json["version"] = json!(3);
+}
+
 /// Read a save. When the format changes, bump SAVE_VERSION and upgrade the JSON here, step by step,
 /// before it's turned into a State.
 pub fn parse(text: &str) -> Result<State, String> {
@@ -168,8 +191,13 @@ pub fn parse(text: &str) -> Result<State, String> {
     match json["version"].as_u64() {
         None => return Err("That isn’t an Idle GameDev save".into()),
         Some(v) if v > u64::from(SAVE_VERSION) => return Err("That save is from a newer version of the game".into()),
-        Some(1) => upgrade_v1(&mut json),
         Some(_) => {}
+    }
+    if json["version"] == 1 {
+        upgrade_v1(&mut json);
+    }
+    if json["version"] == 2 {
+        upgrade_v2(&mut json);
     }
     let s: State = serde_json::from_value(json).map_err(|_| "That save is damaged")?;
     let ok = s.day.number >= 1
